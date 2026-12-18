@@ -1,30 +1,37 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:stok_gudang/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('LoginScreen navigates to HomeScreen and confirms receipt', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(const StokGudangApp());
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    // Verifikasi elemen utama halaman Login tampil.
+    expect(find.text('Stok Gudang & Permintaan Barang'), findsOneWidget);
+    expect(find.text('Masuk'), findsOneWidget);
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    // Isi form login dummy dan tekan Masuk.
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'budi');
+    await tester.enterText(fields.at(1), 'rahasia123');
+    await tester.tap(find.text('Masuk'));
+    await tester.pumpAndSettle();
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    // Verifikasi navigasi ke Beranda Staf.
+    expect(find.text('Halo, Budi Santoso'), findsOneWidget);
+    expect(find.text('Ringkasan Pengajuan Saya'), findsOneWidget);
+    expect(find.text('Kertas A4 80gsm'), findsOneWidget);
+    expect(find.text('Konfirmasi Penerimaan'), findsOneWidget);
+
+    // Konfirmasi penerimaan barang dan pastikan tombol menghilang & status berubah.
+    await tester.ensureVisible(find.text('Konfirmasi Penerimaan'));
+    await tester.tap(find.text('Konfirmasi Penerimaan'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Konfirmasi Penerimaan'), findsNothing);
+    expect(find.text('15'), findsOneWidget);
   });
 }
