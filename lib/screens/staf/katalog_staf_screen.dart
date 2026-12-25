@@ -165,7 +165,7 @@ class _KatalogStafScreenState extends State<KatalogStafScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screenX),
                   scrollDirection: Axis.horizontal,
                   itemCount: _kategori.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: AppSpacing.sm),
+                  separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.sm),
                   itemBuilder: (context, index) {
                     final label = _kategori[index];
                     final aktif = _kategoriAktif == label;
@@ -191,7 +191,7 @@ class _KatalogStafScreenState extends State<KatalogStafScreen> {
                     : ListView.separated(
                         padding: const EdgeInsets.fromLTRB(AppSpacing.screenX, 0, AppSpacing.screenX, AppSpacing.xl),
                         itemCount: hasil.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.md),
+                        separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
                         itemBuilder: (context, index) => _BarangCard(
                           barang: hasil[index],
                           onTap: () => _bukaDetail(hasil[index]),
