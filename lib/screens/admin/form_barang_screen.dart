@@ -50,17 +50,22 @@ class _FormBarangScreenState extends State<FormBarangScreen> {
     _kodeController = TextEditingController(text: awal?.kodeBarang ?? '');
     _namaController = TextEditingController(text: awal?.namaBarang ?? '');
     _stokController = TextEditingController(
-      text: awal != null ? '${awal.stok}' : '0',
+      text: awal != null ? '${awal.stok}' : '10',
     );
     _barcodeController = TextEditingController(text: awal?.kodeBarcode ?? '');
 
     if (awal != null &&
         _daftarKategori.any((k) => k.idKategori == awal.idKategori)) {
       _selectedKategoriId = awal.idKategori;
+    } else if (_daftarKategori.isNotEmpty) {
+      _selectedKategoriId = _daftarKategori.first.idKategori;
     }
+
     if (awal != null &&
         _daftarPemasok.any((p) => p.idPemasok == awal.idPemasok)) {
       _selectedPemasokId = awal.idPemasok;
+    } else if (_daftarPemasok.isNotEmpty) {
+      _selectedPemasokId = _daftarPemasok.first.idPemasok;
     }
   }
 
@@ -252,25 +257,29 @@ class _FormBarangScreenState extends State<FormBarangScreen> {
     });
   }
 
-  void _ubahStok(int delta) {
+  void _ubahStok(int delta, FormFieldState<String> field) {
     final saatIni = int.tryParse(_stokController.text.trim()) ?? 0;
     final hasil = saatIni + delta;
+    final teksBaru = '${hasil < 0 ? 0 : hasil}';
     setState(() {
-      _stokController.text = '${hasil < 0 ? 0 : hasil}';
+      _stokController.text = teksBaru;
     });
+    field.didChange(teksBaru);
   }
 
   void _simpan() {
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
-    final kode = _kodeController.text.trim().toUpperCase();
+    final kode = _isEdit
+        ? widget.barang!.kodeBarang
+        : _kodeController.text.trim().toUpperCase();
     final nama = _namaController.text.trim();
     final stok = int.parse(_stokController.text.trim());
     final barcode = _barcodeController.text.trim();
 
     final hasil = Barang(
-      idBarang:
-          widget.barang?.idBarang ?? 'brg-${DateTime.now().millisecondsSinceEpoch}',
+      idBarang: widget.barang?.idBarang ??
+          'brg-${DateTime.now().millisecondsSinceEpoch}',
       idKategori: _selectedKategoriId!,
       idPemasok: _selectedPemasokId!,
       kodeBarang: kode,
@@ -284,399 +293,524 @@ class _FormBarangScreenState extends State<FormBarangScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final topInset = MediaQuery.paddingOf(context).top;
-
     return Scaffold(
       backgroundColor: AppColors.surface,
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            maxWidth: AppSpacing.mobileMaxWidth,
-          ),
-          child: Column(
-            children: [
-              _buildHeader(topInset),
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(AppSpacing.screenX),
-                  child: Container(
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceCard,
-                      borderRadius: BorderRadius.circular(AppRadii.confirm),
-                      border: Border.all(color: AppColors.borderHairline),
-                    ),
-                    child: Form(
-                      key: _formKey,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _LabeledField(
-                            label: 'Kode Barang (SKU)',
-                            child: TextFormField(
-                              controller: _kodeController,
-                              textCapitalization: TextCapitalization.characters,
-                              textInputAction: TextInputAction.next,
-                              style: AppTypography.bodySm.copyWith(
-                                fontFeatures: AppTypography.tabularNums,
-                              ),
-                              decoration: const InputDecoration(
-                                hintText: 'Contoh: SKU-8841',
-                              ),
-                              validator: (value) {
-                                final bersih = value?.trim() ?? '';
-                                if (bersih.isEmpty) {
-                                  return 'Kode barang wajib diisi';
-                                }
-                                final duplikat = _daftarBarang.any(
-                                  (item) =>
-                                      item.idBarang !=
-                                          widget.barang?.idBarang &&
-                                      item.kodeBarang.toLowerCase() ==
-                                          bersih.toLowerCase(),
-                                );
-                                if (duplikat) {
-                                  return 'Kode barang sudah digunakan';
-                                }
-                                return null;
-                              },
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.screenX),
-                          _LabeledField(
-                            label: 'Nama Barang',
-                            child: TextFormField(
-                              controller: _namaController,
-                              textCapitalization: TextCapitalization.words,
-                              textInputAction: TextInputAction.next,
-                              style: AppTypography.bodySm,
-                              decoration: const InputDecoration(
-                                hintText: 'Contoh: Kertas Thermal 80mm',
-                              ),
-                              validator: (value) {
-                                if (value == null || value.trim().isEmpty) {
-                                  return 'Nama barang wajib diisi';
-                                }
-                                return null;
-                              },
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.screenX),
-                          _LabeledField(
-                            label: 'Kategori Barang',
-                            child: FormField<String>(
-                              initialValue: _selectedKategoriId,
-                              validator: (value) {
-                                if (value == null || value.isEmpty) {
-                                  return 'Kategori wajib dipilih';
-                                }
-                                return null;
-                              },
-                              builder: (field) {
-                                final terpilih = _cariKategori(field.value);
-                                return InkWell(
-                                  onTap: () async {
-                                    final hasil = await _bukaPicker(
-                                      judul: 'Pilih Kategori',
-                                      terpilih: field.value,
-                                      opsi: _daftarKategori
-                                          .map(
-                                            (k) => (
-                                              id: k.idKategori,
-                                              label: k.namaKategori,
-                                              sublabel: '',
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: AppSpacing.mobileMaxWidth,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.screenX,
+                vertical: AppSpacing.lg,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _buildHeader(),
+                  const SizedBox(height: AppSpacing.lg),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      child: Container(
+                        padding: const EdgeInsets.all(AppSpacing.screenX),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceCard,
+                          borderRadius: BorderRadius.circular(AppRadii.confirm),
+                          border: Border.all(color: AppColors.borderHairline),
+                        ),
+                        child: Form(
+                          key: _formKey,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _LabeledField(
+                                label: 'Kode Barang',
+                                wajib: !_isEdit,
+                                child: _isEdit
+                                    ? Container(
+                                        height: 44,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: AppSpacing.screenX,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.surface,
+                                          borderRadius: BorderRadius.circular(
+                                            AppRadii.tile,
+                                          ),
+                                          border: Border.all(
+                                            color: AppColors.borderHairline,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                widget.barang!.kodeBarang,
+                                                style: AppTypography.bodySm
+                                                    .copyWith(
+                                                  color: AppColors.inkSecondary,
+                                                  fontFeatures:
+                                                      AppTypography.tabularNums,
+                                                ),
+                                              ),
                                             ),
-                                          )
-                                          .toList(),
-                                    );
-                                    if (hasil == null || !mounted) return;
-                                    setState(
-                                      () => _selectedKategoriId = hasil,
-                                    );
-                                    field.didChange(hasil);
-                                  },
-                                  borderRadius:
-                                      BorderRadius.circular(AppRadii.tile),
-                                  child: InputDecorator(
-                                    isEmpty: false,
-                                    decoration: InputDecoration(
-                                      errorText: field.errorText,
-                                      suffixIcon: const Icon(
-                                        Icons.keyboard_arrow_down,
-                                        size: 20,
-                                        color: AppColors.inkSecondary,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      terpilih?.namaKategori ??
-                                          'Pilih kategori barang',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: AppTypography.bodySm.copyWith(
-                                        color: terpilih == null
-                                            ? AppColors.inkMuted
-                                            : AppColors.onSurface,
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.screenX),
-                          _LabeledField(
-                            label: 'Pemasok',
-                            child: FormField<String>(
-                              initialValue: _selectedPemasokId,
-                              validator: (value) {
-                                if (value == null || value.isEmpty) {
-                                  return 'Pemasok wajib dipilih';
-                                }
-                                return null;
-                              },
-                              builder: (field) {
-                                final terpilih = _cariPemasok(field.value);
-                                return InkWell(
-                                  onTap: () async {
-                                    final hasil = await _bukaPicker(
-                                      judul: 'Pilih Pemasok',
-                                      terpilih: field.value,
-                                      opsi: _daftarPemasok
-                                          .map(
-                                            (p) => (
-                                              id: p.idPemasok,
-                                              label: p.namaPemasok,
-                                              sublabel: p.kontakPemasok,
+                                            const Icon(
+                                              Icons.lock_outline,
+                                              size: 16,
+                                              color: AppColors.inkSecondary,
                                             ),
-                                          )
-                                          .toList(),
-                                    );
-                                    if (hasil == null || !mounted) return;
-                                    setState(
-                                      () => _selectedPemasokId = hasil,
-                                    );
-                                    field.didChange(hasil);
+                                          ],
+                                        ),
+                                      )
+                                    : TextFormField(
+                                        controller: _kodeController,
+                                        textCapitalization:
+                                            TextCapitalization.characters,
+                                        textInputAction: TextInputAction.next,
+                                        style: AppTypography.bodySm.copyWith(
+                                          fontFeatures:
+                                              AppTypography.tabularNums,
+                                        ),
+                                        decoration: const InputDecoration(
+                                          hintText: 'Contoh: BRG-001',
+                                        ),
+                                        validator: (value) {
+                                          final bersih = value?.trim() ?? '';
+                                          if (bersih.isEmpty) {
+                                            return 'Kode barang wajib diisi';
+                                          }
+                                          final duplikat = _daftarBarang.any(
+                                            (item) =>
+                                                item.kodeBarang.toLowerCase() ==
+                                                bersih.toLowerCase(),
+                                          );
+                                          if (duplikat) {
+                                            return 'Kode barang sudah digunakan';
+                                          }
+                                          return null;
+                                        },
+                                      ),
+                              ),
+                              const SizedBox(height: AppSpacing.screenX),
+                              _LabeledField(
+                                label: 'Nama Barang',
+                                wajib: !_isEdit,
+                                child: TextFormField(
+                                  controller: _namaController,
+                                  textCapitalization: TextCapitalization.words,
+                                  textInputAction: TextInputAction.next,
+                                  style: AppTypography.bodySm,
+                                  decoration: const InputDecoration(
+                                    hintText: 'Masukkan nama barang',
+                                  ),
+                                  validator: (value) {
+                                    if (value == null || value.trim().isEmpty) {
+                                      return 'Nama barang wajib diisi';
+                                    }
+                                    return null;
                                   },
-                                  borderRadius:
-                                      BorderRadius.circular(AppRadii.tile),
-                                  child: InputDecorator(
-                                    isEmpty: false,
-                                    decoration: InputDecoration(
-                                      errorText: field.errorText,
-                                      suffixIcon: const Icon(
-                                        Icons.keyboard_arrow_down,
-                                        size: 20,
-                                        color: AppColors.inkSecondary,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      terpilih?.namaPemasok ?? 'Pilih pemasok',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: AppTypography.bodySm.copyWith(
-                                        color: terpilih == null
-                                            ? AppColors.inkMuted
-                                            : AppColors.onSurface,
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.screenX),
-                          _LabeledField(
-                            label: _isEdit ? 'Jumlah Stok' : 'Stok Awal',
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                _TombolStepper(
-                                  icon: Icons.remove,
-                                  tooltip: 'Kurangi stok',
-                                  onTap: () => _ubahStok(-1),
-                                ),
-                                const SizedBox(width: AppSpacing.sm),
-                                Expanded(
-                                  child: TextFormField(
-                                    controller: _stokController,
-                                    keyboardType: TextInputType.number,
-                                    textAlign: TextAlign.center,
-                                    textInputAction: TextInputAction.next,
-                                    inputFormatters: [
-                                      FilteringTextInputFormatter.digitsOnly,
-                                    ],
-                                    style: AppTypography.metricValue,
-                                    decoration: const InputDecoration(
-                                      hintText: '0',
-                                    ),
-                                    validator: (value) {
-                                      final angka =
-                                          int.tryParse(value?.trim() ?? '');
-                                      if (angka == null) {
-                                        return 'Masukkan angka stok yang valid';
-                                      }
-                                      if (angka < 0) {
-                                        return 'Stok tidak boleh negatif';
-                                      }
-                                      return null;
-                                    },
-                                  ),
-                                ),
-                                const SizedBox(width: AppSpacing.sm),
-                                _TombolStepper(
-                                  icon: Icons.add,
-                                  tooltip: 'Tambah stok',
-                                  onTap: () => _ubahStok(1),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.screenX),
-                          _LabeledField(
-                            label: 'Kode Barcode',
-                            child: TextFormField(
-                              controller: _barcodeController,
-                              keyboardType: TextInputType.number,
-                              textInputAction: TextInputAction.done,
-                              onFieldSubmitted: (_) => _simpan(),
-                              style: AppTypography.bodySm.copyWith(
-                                fontFeatures: AppTypography.tabularNums,
-                              ),
-                              decoration: InputDecoration(
-                                hintText: 'Contoh: 8991002088411',
-                                suffixIcon: IconButton(
-                                  onPressed: _pindaiBarcode,
-                                  tooltip: 'Pindai barcode',
-                                  icon: const Icon(
-                                    Icons.qr_code_scanner,
-                                    size: 20,
-                                    color: AppColors.fab,
-                                  ),
                                 ),
                               ),
-                              validator: (value) {
-                                final bersih = value?.trim() ?? '';
-                                if (bersih.isEmpty) {
-                                  return 'Kode barcode wajib diisi';
-                                }
-                                final duplikat = _daftarBarang.any(
-                                  (item) =>
-                                      item.idBarang !=
-                                          widget.barang?.idBarang &&
-                                      item.kodeBarcode.toLowerCase() ==
-                                          bersih.toLowerCase(),
-                                );
-                                if (duplikat) {
-                                  return 'Kode barcode sudah terdaftar';
-                                }
-                                return null;
-                              },
-                            ),
+                              const SizedBox(height: AppSpacing.screenX),
+                              _LabeledField(
+                                label: 'Kategori',
+                                child: FormField<String>(
+                                  initialValue: _selectedKategoriId,
+                                  validator: (value) {
+                                    if (value == null || value.isEmpty) {
+                                      return 'Kategori wajib dipilih';
+                                    }
+                                    return null;
+                                  },
+                                  builder: (field) {
+                                    final terpilih = _cariKategori(field.value);
+                                    return InkWell(
+                                      onTap: () async {
+                                        final hasil = await _bukaPicker(
+                                          judul: 'Pilih Kategori',
+                                          terpilih: field.value,
+                                          opsi: _daftarKategori
+                                              .map(
+                                                (k) => (
+                                                  id: k.idKategori,
+                                                  label: k.namaKategori,
+                                                  sublabel: '',
+                                                ),
+                                              )
+                                              .toList(),
+                                        );
+                                        if (hasil == null || !mounted) return;
+                                        setState(
+                                          () => _selectedKategoriId = hasil,
+                                        );
+                                        field.didChange(hasil);
+                                      },
+                                      borderRadius:
+                                          BorderRadius.circular(AppRadii.tile),
+                                      child: InputDecorator(
+                                        isEmpty: false,
+                                        decoration: InputDecoration(
+                                          errorText: field.errorText,
+                                          suffixIcon: const Icon(
+                                            Icons.keyboard_arrow_down,
+                                            size: 20,
+                                            color: AppColors.inkSecondary,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          terpilih?.namaKategori ??
+                                              'Pilih kategori',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: AppTypography.bodySm.copyWith(
+                                            color: terpilih == null
+                                                ? AppColors.inkMuted
+                                                : AppColors.onSurface,
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.screenX),
+                              _LabeledField(
+                                label: 'Pemasok',
+                                child: FormField<String>(
+                                  initialValue: _selectedPemasokId,
+                                  validator: (value) {
+                                    if (value == null || value.isEmpty) {
+                                      return 'Pemasok wajib dipilih';
+                                    }
+                                    return null;
+                                  },
+                                  builder: (field) {
+                                    final terpilih = _cariPemasok(field.value);
+                                    return InkWell(
+                                      onTap: () async {
+                                        final hasil = await _bukaPicker(
+                                          judul: 'Pilih Pemasok',
+                                          terpilih: field.value,
+                                          opsi: _daftarPemasok
+                                              .map(
+                                                (p) => (
+                                                  id: p.idPemasok,
+                                                  label: p.namaPemasok,
+                                                  sublabel: p.kontakPemasok,
+                                                ),
+                                              )
+                                              .toList(),
+                                        );
+                                        if (hasil == null || !mounted) return;
+                                        setState(
+                                          () => _selectedPemasokId = hasil,
+                                        );
+                                        field.didChange(hasil);
+                                      },
+                                      borderRadius:
+                                          BorderRadius.circular(AppRadii.tile),
+                                      child: InputDecorator(
+                                        isEmpty: false,
+                                        decoration: InputDecoration(
+                                          errorText: field.errorText,
+                                          suffixIcon: const Icon(
+                                            Icons.keyboard_arrow_down,
+                                            size: 20,
+                                            color: AppColors.inkSecondary,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          terpilih?.namaPemasok ??
+                                              'Pilih pemasok',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: AppTypography.bodySm.copyWith(
+                                            color: terpilih == null
+                                                ? AppColors.inkMuted
+                                                : AppColors.onSurface,
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.screenX),
+                              _LabeledField(
+                                label: 'Jumlah Stok',
+                                child: FormField<String>(
+                                  initialValue: _stokController.text,
+                                  validator: (value) {
+                                    final angka = int.tryParse(
+                                      _stokController.text.trim(),
+                                    );
+                                    if (angka == null) {
+                                      return 'Masukkan angka stok yang valid';
+                                    }
+                                    if (angka < 0) {
+                                      return 'Stok tidak boleh bernilai negatif';
+                                    }
+                                    return null;
+                                  },
+                                  builder: (field) {
+                                    return Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Container(
+                                          padding:
+                                              const EdgeInsets.all(AppSpacing.xs),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.surfaceInput,
+                                            borderRadius: BorderRadius.circular(
+                                              AppRadii.tile,
+                                            ),
+                                            border: Border.all(
+                                              color: field.hasError
+                                                  ? AppColors.statusRejectedText
+                                                  : AppColors.borderHairline,
+                                            ),
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              _TombolStepper(
+                                                icon: Icons.remove,
+                                                tooltip: 'Kurangi stok',
+                                                onTap: () =>
+                                                    _ubahStok(-1, field),
+                                              ),
+                                              Expanded(
+                                                child: TextField(
+                                                  controller: _stokController,
+                                                  keyboardType:
+                                                      TextInputType.number,
+                                                  textAlign: TextAlign.center,
+                                                  textInputAction:
+                                                      TextInputAction.next,
+                                                  inputFormatters: [
+                                                    FilteringTextInputFormatter
+                                                        .digitsOnly,
+                                                  ],
+                                                  onChanged: field.didChange,
+                                                  style: AppTypography
+                                                      .headlineLg
+                                                      .copyWith(
+                                                    fontFeatures: AppTypography
+                                                        .tabularNums,
+                                                  ),
+                                                  decoration:
+                                                      const InputDecoration(
+                                                    filled: false,
+                                                    isDense: true,
+                                                    contentPadding:
+                                                        EdgeInsets.zero,
+                                                    border: InputBorder.none,
+                                                    enabledBorder:
+                                                        InputBorder.none,
+                                                    focusedBorder:
+                                                        InputBorder.none,
+                                                    errorBorder:
+                                                        InputBorder.none,
+                                                    focusedErrorBorder:
+                                                        InputBorder.none,
+                                                  ),
+                                                ),
+                                              ),
+                                              _TombolStepper(
+                                                icon: Icons.add,
+                                                tooltip: 'Tambah stok',
+                                                onTap: () =>
+                                                    _ubahStok(1, field),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(height: AppSpacing.xs),
+                                        Text(
+                                          field.errorText ??
+                                              'Stok minimal 0 (tidak boleh bernilai negatif)',
+                                          style: AppTypography.metaXs.copyWith(
+                                            color: field.hasError
+                                                ? AppColors.statusRejectedText
+                                                : AppColors.inkSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    );
+                                  },
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.screenX),
+                              _LabeledField(
+                                label: 'Kode Barcode',
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      child: TextFormField(
+                                        controller: _barcodeController,
+                                        keyboardType: TextInputType.number,
+                                        textInputAction: TextInputAction.done,
+                                        onFieldSubmitted: (_) => _simpan(),
+                                        style: AppTypography.bodySm.copyWith(
+                                          fontFeatures:
+                                              AppTypography.tabularNums,
+                                        ),
+                                        decoration: const InputDecoration(
+                                          hintText:
+                                              'Masukkan atau pindai barcode',
+                                        ),
+                                        validator: (value) {
+                                          final bersih = value?.trim() ?? '';
+                                          if (bersih.isEmpty) {
+                                            return 'Kode barcode wajib diisi';
+                                          }
+                                          final duplikat = _daftarBarang.any(
+                                            (item) =>
+                                                item.idBarang !=
+                                                    widget.barang?.idBarang &&
+                                                item.kodeBarcode
+                                                        .toLowerCase() ==
+                                                    bersih.toLowerCase(),
+                                          );
+                                          if (duplikat) {
+                                            return 'Kode barcode sudah terdaftar';
+                                          }
+                                          return null;
+                                        },
+                                      ),
+                                    ),
+                                    const SizedBox(width: AppSpacing.sm),
+                                    InkWell(
+                                      onTap: _pindaiBarcode,
+                                      borderRadius: BorderRadius.circular(
+                                        AppRadii.tile,
+                                      ),
+                                      child: Column(
+                                        children: [
+                                          Container(
+                                            width: 44,
+                                            height: 44,
+                                            decoration: BoxDecoration(
+                                              color: AppColors.fab,
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                AppRadii.tile,
+                                              ),
+                                              boxShadow: const [
+                                                BoxShadow(
+                                                  color:
+                                                      AppColors.ambientShadow,
+                                                  blurRadius: 14,
+                                                  offset: Offset(0, 4),
+                                                ),
+                                              ],
+                                            ),
+                                            child: const Icon(
+                                              Icons.qr_code_scanner,
+                                              size: 20,
+                                              color: AppColors.fabIcon,
+                                            ),
+                                          ),
+                                          const SizedBox(height: AppSpacing.xs),
+                                          const Text(
+                                            'Scan',
+                                            style: AppTypography.badgeXs,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: AppSpacing.xl),
-                          ElevatedButton(
-                            onPressed: _simpan,
-                            child: Text(
-                              _isEdit ? 'Simpan Perubahan' : 'Simpan Barang',
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          OutlinedButton(
-                            onPressed: () => Navigator.of(context).pop(),
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size.fromHeight(44),
-                            ),
-                            child: const Text('Batal'),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
-                ),
+                  const SizedBox(height: AppSpacing.lg),
+                  ElevatedButton(
+                    onPressed: _simpan,
+                    child: Text(
+                      _isEdit ? 'Simpan Perubahan' : 'Simpan Barang',
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildHeader(double topInset) {
-    return Container(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.screenX,
-        topInset + AppSpacing.md,
-        AppSpacing.screenX,
-        AppSpacing.lg,
-      ),
-      decoration: const BoxDecoration(
-        color: AppColors.surfaceHero,
-        borderRadius: BorderRadius.vertical(
-          bottom: Radius.circular(AppRadii.hero),
-        ),
-      ),
-      child: Row(
-        children: [
-          Material(
-            color: AppColors.surfaceCard,
-            shape: const CircleBorder(
-              side: BorderSide(color: AppColors.borderHairline),
-            ),
-            child: InkWell(
-              onTap: () => Navigator.of(context).pop(),
-              customBorder: const CircleBorder(),
-              child: const SizedBox(
-                width: 36,
-                height: 36,
-                child: Icon(
-                  Icons.arrow_back,
-                  size: 18,
-                  color: AppColors.onSurface,
-                ),
+  Widget _buildHeader() {
+    return Row(
+      children: [
+        Material(
+          color: AppColors.surfaceCard,
+          shape: const CircleBorder(
+            side: BorderSide(color: AppColors.borderHairline),
+          ),
+          child: InkWell(
+            onTap: () => Navigator.of(context).pop(),
+            customBorder: const CircleBorder(),
+            child: const SizedBox(
+              width: 40,
+              height: 40,
+              child: Icon(
+                Icons.arrow_back,
+                size: 20,
+                color: AppColors.onSurface,
               ),
             ),
           ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _isEdit ? 'Edit Barang' : 'Tambah Barang',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.headlineLg,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  _isEdit
-                      ? 'Perbarui detail SKU, stok, dan barcode barang.'
-                      : 'Lengkapi data master barang baru gudang.',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.metaXs,
-                ),
-              ],
-            ),
+        ),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(
+          child: Text(
+            _isEdit ? 'Ubah Data Barang' : 'Tambah Data Barang',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTypography.headlineLg,
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
 class _LabeledField extends StatelessWidget {
-  const _LabeledField({required this.label, required this.child});
+  const _LabeledField({
+    required this.label,
+    required this.child,
+    this.wajib = false,
+  });
 
   final String label;
   final Widget child;
+  final bool wajib;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: AppTypography.bodySm),
+        Row(
+          children: [
+            Text(label, style: AppTypography.bodySm),
+            if (wajib)
+              Text(
+                ' *',
+                style: AppTypography.bodySm.copyWith(
+                  color: AppColors.statusRejectedText,
+                ),
+              ),
+          ],
+        ),
         const SizedBox(height: AppSpacing.xs),
         child,
       ],
@@ -698,7 +832,7 @@ class _TombolStepper extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppColors.surfaceHero,
+      color: AppColors.surfaceCard,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadii.tile),
         side: const BorderSide(color: AppColors.borderHairline),
@@ -709,9 +843,9 @@ class _TombolStepper extends StatelessWidget {
         child: Tooltip(
           message: tooltip,
           child: SizedBox(
-            width: 44,
-            height: 44,
-            child: Icon(icon, size: 20, color: AppColors.onSurface),
+            width: 40,
+            height: 40,
+            child: Icon(icon, size: 18, color: AppColors.onSurface),
           ),
         ),
       ),
