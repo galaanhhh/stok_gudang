@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:stok_gudang/models/models.dart';
+import 'package:stok_gudang/screens/admin/admin_dashboard_screen.dart';
+import 'package:stok_gudang/screens/auth/register_screen.dart';
 import 'package:stok_gudang/screens/home_screen.dart';
+import 'package:stok_gudang/services/gudang_store.dart';
 import 'package:stok_gudang/theme/app_theme.dart';
 
-/// Halaman Login Staf & Kepala Gudang (layar 1 dari Stitch).
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -29,39 +32,36 @@ class _LoginScreenState extends State<LoginScreen> {
     }
 
     final rawUsername = _usernameController.text.trim();
-    final normalized = rawUsername.toLowerCase();
-    final displayName = rawUsername.isEmpty || normalized == 'budi'
-        ? 'Budi Santoso'
-        : _formatDisplayName(rawUsername);
+    final user = GudangStore.instance.findUserByUsername(rawUsername);
+
+    if (user == null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Akun tidak ditemukan. Demo: kepala.gudang, budi.santoso, andi.rahmat, rina.gudang',
+            ),
+          ),
+        );
+      return;
+    }
+
+    GudangStore.instance.setActiveUser(user.idUser);
+
+    final tujuan = user.role == UserRole.kepalaGudang
+        ? AdminDashboardScreen(userName: user.nama)
+        : HomeScreen(userName: user.nama, currentUserId: user.idUser);
 
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(
-        builder: (_) => HomeScreen(userName: displayName),
-      ),
+      MaterialPageRoute<void>(builder: (_) => tujuan),
     );
   }
 
-  String _formatDisplayName(String username) {
-    final parts = username
-        .split(RegExp(r'[._\s]+'))
-        .where((part) => part.isNotEmpty)
-        .map(
-          (part) => part[0].toUpperCase() + part.substring(1).toLowerCase(),
-        )
-        .toList();
-    return parts.isEmpty ? 'Budi Santoso' : parts.join(' ');
-  }
-
   void _onRegisterTapped() {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Demo login: isi username dan kata sandi apa saja untuk masuk.',
-          ),
-        ),
-      );
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const RegisterScreen()),
+    );
   }
 
   @override

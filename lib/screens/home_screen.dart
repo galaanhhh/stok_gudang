@@ -1,32 +1,23 @@
 import 'package:flutter/material.dart';
-import 'package:stok_gudang/screens/login_screen.dart';
+import 'package:stok_gudang/models/models.dart';
+import 'package:stok_gudang/screens/shared/barcode_scanner_screen.dart';
+import 'package:stok_gudang/screens/staf/detail_transaksi_staf_screen.dart';
+import 'package:stok_gudang/screens/staf/form_pengajuan_screen.dart';
+import 'package:stok_gudang/screens/staf/katalog_staf_screen.dart';
+import 'package:stok_gudang/screens/staf/riwayat_staf_screen.dart';
+import 'package:stok_gudang/services/gudang_store.dart';
 import 'package:stok_gudang/theme/app_theme.dart';
+import 'package:stok_gudang/widgets/logout_dialog.dart';
 
-/// Status pengajuan permintaan barang staf.
-enum RequestStatus { pending, approved, rejected, received }
-
-/// Model data dummy untuk item pengajuan aktif di Beranda Staf.
-class _DummyRequestItem {
-  _DummyRequestItem({
-    required this.title,
-    required this.quantityLabel,
-    required this.dateLabel,
-    required this.icon,
-    required this.status,
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({
+    super.key,
+    this.userName = 'Budi Santoso',
+    this.currentUserId = 'usr-002',
   });
 
-  final String title;
-  final String quantityLabel;
-  final String dateLabel;
-  final IconData icon;
-  RequestStatus status;
-}
-
-/// Halaman Dasbor / Beranda Staf (layar 2 dari Stitch).
-class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.userName = 'Budi Santoso'});
-
   final String userName;
+  final String currentUserId;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -35,97 +26,114 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedNavIndex = 0;
 
-  late final List<_DummyRequestItem> _recentRequests = [
-    _DummyRequestItem(
-      title: 'Kertas A4 80gsm',
-      quantityLabel: '5 Rim',
-      dateLabel: '09 Des 2026',
-      icon: Icons.description_outlined,
-      status: RequestStatus.approved,
-    ),
-    _DummyRequestItem(
-      title: 'Kertas Thermal 80mm',
-      quantityLabel: '10 Roll',
-      dateLabel: '09 Des 2026',
-      icon: Icons.receipt_long_outlined,
-      status: RequestStatus.pending,
-    ),
-  ];
-
-  // Angka ringkasan dummy yang sinkron dengan aksi konfirmasi penerimaan.
-  final int _pendingCount = 2;
-  int _approvedCount = 1;
-  final int _rejectedCount = 1;
-  int _receivedCount = 14;
-
-  void _confirmReceipt(_DummyRequestItem item) {
-    if (item.status != RequestStatus.approved) return;
-
-    setState(() {
-      item.status = RequestStatus.received;
-      if (_approvedCount > 0) _approvedCount--;
-      _receivedCount++;
-    });
-
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text('Penerimaan ${item.title} berhasil dikonfirmasi.'),
-        ),
-      );
+  @override
+  void initState() {
+    super.initState();
+    GudangStore.instance.setActiveUser(widget.currentUserId);
+    GudangStore.instance.addListener(_onStoreChanged);
   }
 
-  Future<void> _confirmLogout() async {
-    final shouldLogout = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.surfaceCard,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadii.confirm),
-          side: const BorderSide(color: AppColors.borderHairline),
-        ),
-        title: const Text('Keluar Akun?', style: AppTypography.headlineLg),
-        content: Text(
-          'Anda akan keluar dari sesi ${widget.userName} dan kembali ke halaman login.',
-          style: AppTypography.bodySm.copyWith(color: AppColors.inkSecondary),
-        ),
-        actions: [
-          OutlinedButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: ElevatedButton.styleFrom(
-              minimumSize: const Size(100, 42),
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-            ),
-            child: const Text('Keluar'),
-          ),
-        ],
-      ),
-    );
+  @override
+  void dispose() {
+    GudangStore.instance.removeListener(_onStoreChanged);
+    super.dispose();
+  }
 
-    if (shouldLogout == true && mounted) {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
-      );
+  void _onStoreChanged() {
+    if (mounted) {
+      setState(() {});
     }
   }
 
-  void _showShortcutFeedback(String featureName) {
+  String _formatTanggal(DateTime tanggal) {
+    const bulan = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
+    ];
+    final hari = tanggal.day.toString().padLeft(2, '0');
+    return '$hari ${bulan[tanggal.month - 1]} ${tanggal.year}';
+  }
+
+  void _confirmReceipt(TransaksiPermintaan item, String namaBarang) {
+    if (item.statusTransaksi != StatusTransaksi.disetujui) return;
+
+    GudangStore.instance.updateStatusTransaksi(
+      idTransaksi: item.idTransaksi,
+      statusBaru: StatusTransaksi.diterima,
+    );
+
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text('$featureName tersedia pada tahap integrasi penuh.'),
+          content: Text('Penerimaan $namaBarang berhasil dikonfirmasi.'),
         ),
       );
+  }
+
+  Future<void> _openFormPengajuan({BarangStaf? barangAwal}) async {
+    final aksi = await Navigator.of(context).push<String>(
+      MaterialPageRoute<String>(
+        builder: (_) => FormPengajuanScreen(
+          barangAwal: barangAwal,
+          daftarBarang: GudangStore.instance.toBarangStafList(),
+          currentUserId: widget.currentUserId,
+          kembalikanAksi: true,
+        ),
+      ),
+    );
+    if (mounted && aksi == 'riwayat') {
+      setState(() => _selectedNavIndex = 2);
+    }
+  }
+
+  Future<void> _openBarcodeScanner() async {
+    final kode = await Navigator.of(context).push<String>(
+      MaterialPageRoute<String>(builder: (_) => const BarcodeScannerScreen()),
+    );
+    if (!mounted || kode == null || kode.trim().isEmpty) return;
+
+    final normalized = kode.trim();
+    final daftar = GudangStore.instance.toBarangStafList();
+    BarangStaf? cocok;
+    for (final item in daftar) {
+      if (item.kodeBarcode.trim() == normalized ||
+          item.kode.trim() == normalized) {
+        cocok = item;
+        break;
+      }
+    }
+
+    if (cocok == null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              'Kode barcode $normalized belum terdaftar di katalog.',
+            ),
+          ),
+        );
+      return;
+    }
+
+    await _openFormPengajuan(barangAwal: cocok);
   }
 
   @override
   Widget build(BuildContext context) {
+    final store = GudangStore.instance;
+
     return Scaffold(
       backgroundColor: AppColors.surface,
       body: Center(
@@ -133,9 +141,11 @@ class _HomeScreenState extends State<HomeScreen> {
           constraints: const BoxConstraints(
             maxWidth: AppSpacing.mobileMaxWidth,
           ),
-          child: _selectedNavIndex == 0
-              ? _buildDashboardBody(context)
-              : _buildSecondaryTabPlaceholder(),
+          child: switch (_selectedNavIndex) {
+            1 => KatalogStafScreen(barang: store.toBarangStafList()),
+            2 => RiwayatStafScreen(currentUserId: widget.currentUserId),
+            _ => _buildDashboardBody(context, store),
+          },
         ),
       ),
       bottomNavigationBar: _BottomNavBar(
@@ -145,8 +155,25 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildDashboardBody(BuildContext context) {
+  Widget _buildDashboardBody(BuildContext context, GudangStore store) {
     final topInset = MediaQuery.paddingOf(context).top;
+    final myTransactions = store.transaksiByUser(widget.currentUserId)
+      ..sort((a, b) => b.tanggalPengajuan.compareTo(a.tanggalPengajuan));
+
+    final pendingCount = myTransactions
+        .where((trx) => trx.statusTransaksi == StatusTransaksi.diajukan)
+        .length;
+    final approvedCount = myTransactions
+        .where((trx) => trx.statusTransaksi == StatusTransaksi.disetujui)
+        .length;
+    final rejectedCount = myTransactions
+        .where((trx) => trx.statusTransaksi == StatusTransaksi.ditolak)
+        .length;
+    final receivedCount = myTransactions
+        .where((trx) => trx.statusTransaksi == StatusTransaksi.diterima)
+        .length;
+
+    final recentRequests = myTransactions.take(3).toList();
 
     return SingleChildScrollView(
       padding: const EdgeInsets.only(bottom: AppSpacing.xl),
@@ -156,7 +183,10 @@ class _HomeScreenState extends State<HomeScreen> {
           _HeroHeader(
             userName: widget.userName,
             topPadding: topInset + AppSpacing.lg,
-            onLogoutPressed: _confirmLogout,
+            onLogoutPressed: () => LogoutDialog.confirmAndLogout(
+              context,
+              userName: widget.userName,
+            ),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(
@@ -168,11 +198,16 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _buildSummarySection(),
+                _buildSummarySection(
+                  pendingCount: pendingCount,
+                  approvedCount: approvedCount,
+                  rejectedCount: rejectedCount,
+                  receivedCount: receivedCount,
+                ),
                 const SizedBox(height: AppSpacing.lg),
                 _buildQuickActionsSection(),
                 const SizedBox(height: AppSpacing.lg),
-                _buildRecentRequestsSection(),
+                _buildRecentRequestsSection(store, recentRequests),
               ],
             ),
           ),
@@ -181,7 +216,12 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildSummarySection() {
+  Widget _buildSummarySection({
+    required int pendingCount,
+    required int approvedCount,
+    required int rejectedCount,
+    required int receivedCount,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -194,17 +234,17 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             Expanded(
               child: _MetricTile(
-                status: RequestStatus.pending,
+                status: StatusTransaksi.diajukan,
                 icon: Icons.schedule,
-                value: _pendingCount,
+                value: pendingCount,
               ),
             ),
             const SizedBox(width: AppSpacing.gap),
             Expanded(
               child: _MetricTile(
-                status: RequestStatus.approved,
+                status: StatusTransaksi.disetujui,
                 icon: Icons.thumb_up_outlined,
-                value: _approvedCount,
+                value: approvedCount,
               ),
             ),
           ],
@@ -214,17 +254,17 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             Expanded(
               child: _MetricTile(
-                status: RequestStatus.rejected,
+                status: StatusTransaksi.ditolak,
                 icon: Icons.cancel_outlined,
-                value: _rejectedCount,
+                value: rejectedCount,
               ),
             ),
             const SizedBox(width: AppSpacing.gap),
             Expanded(
               child: _MetricTile(
-                status: RequestStatus.received,
+                status: StatusTransaksi.diterima,
                 icon: Icons.check_circle_outline,
-                value: _receivedCount,
+                value: receivedCount,
               ),
             ),
           ],
@@ -246,7 +286,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 icon: Icons.post_add_outlined,
                 iconColor: AppColors.onSurface,
                 label: 'Ajukan Barang',
-                onTap: () => _showShortcutFeedback('Form Pengajuan Barang'),
+                onTap: () => _openFormPengajuan(),
               ),
             ),
             const SizedBox(width: AppSpacing.gap),
@@ -255,7 +295,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 icon: Icons.qr_code_scanner,
                 iconColor: AppColors.fab,
                 label: 'Scan Barcode',
-                onTap: () => _showShortcutFeedback('Pemindai Barcode'),
+                onTap: _openBarcodeScanner,
               ),
             ),
           ],
@@ -264,7 +304,10 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildRecentRequestsSection() {
+  Widget _buildRecentRequestsSection(
+    GudangStore store,
+    List<TransaksiPermintaan> recentRequests,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -297,67 +340,72 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         const SizedBox(height: AppSpacing.md),
-        for (var i = 0; i < _recentRequests.length; i++) ...[
-          if (i > 0) const SizedBox(height: AppSpacing.md),
-          _RequestCard(
-            item: _recentRequests[i],
-            onConfirmReceipt: () => _confirmReceipt(_recentRequests[i]),
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildSecondaryTabPlaceholder() {
-    final isCatalog = _selectedNavIndex == 1;
-    return SafeArea(
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.screenX),
-          child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(AppSpacing.xl),
+        if (recentRequests.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.screenX),
             decoration: BoxDecoration(
               color: AppColors.surfaceCard,
               borderRadius: BorderRadius.circular(AppRadii.confirm),
               border: Border.all(color: AppColors.borderHairline),
             ),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Container(
-                  width: 52,
-                  height: 52,
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceHero,
-                    borderRadius: BorderRadius.circular(AppRadii.card),
-                  ),
-                  child: Icon(
-                    isCatalog ? Icons.inventory_2_outlined : Icons.history,
-                    color: AppColors.onSurface,
+                Text(
+                  'Belum ada pengajuan barang.',
+                  textAlign: TextAlign.center,
+                  style: AppTypography.bodySm.copyWith(
+                    color: AppColors.inkSecondary,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
-                Text(
-                  isCatalog ? 'Katalog & Stok Barang' : 'Riwayat Permintaan',
-                  style: AppTypography.sectionTitle,
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  'Konversi saat ini mencakup layar Login dan Beranda Staf dengan data dummy.',
-                  textAlign: TextAlign.center,
-                  style: AppTypography.metaXs,
-                ),
-                const SizedBox(height: AppSpacing.screenX),
                 ElevatedButton(
-                  onPressed: () => setState(() => _selectedNavIndex = 0),
-                  child: const Text('Kembali ke Beranda'),
+                  onPressed: () => _openFormPengajuan(),
+                  child: const Text('Ajukan Barang'),
                 ),
               ],
             ),
-          ),
-        ),
-      ),
+          )
+        else
+          for (var i = 0; i < recentRequests.length; i++) ...[
+            if (i > 0) const SizedBox(height: AppSpacing.md),
+            Builder(
+              builder: (_) {
+                final trx = recentRequests[i];
+                final barang = store.findBarangById(trx.idBarang);
+                final namaBarang = barang?.namaBarang ?? 'Barang Gudang';
+                final satuan = store.satuanBarang(trx.idBarang);
+                final ikon = barang != null
+                    ? store.toBarangStaf(barang).ikon
+                    : Icons.inventory_2_outlined;
+                return _RequestCard(
+                  item: trx,
+                  title: namaBarang,
+                  quantityLabel: '${trx.jumlahPermintaan} $satuan',
+                  dateLabel: _formatTanggal(trx.tanggalPengajuan),
+                  icon: ikon,
+                  onTap: () async {
+                    final hasil = await Navigator.of(
+                      context,
+                    ).push<TransaksiPermintaan>(
+                      MaterialPageRoute<TransaksiPermintaan>(
+                        builder: (_) =>
+                            DetailTransaksiStafScreen(transaksi: trx),
+                      ),
+                    );
+                    if (hasil != null && mounted) {
+                      GudangStore.instance.updateStatusTransaksi(
+                        idTransaksi: hasil.idTransaksi,
+                        statusBaru: hasil.statusTransaksi,
+                      );
+                    }
+                  },
+                  onConfirmReceipt: () => _confirmReceipt(trx, namaBarang),
+                );
+              },
+            ),
+          ],
+      ],
     );
   }
 }
@@ -492,7 +540,7 @@ class _MetricTile extends StatelessWidget {
     required this.value,
   });
 
-  final RequestStatus status;
+  final StatusTransaksi status;
   final IconData icon;
   final int value;
 
@@ -573,65 +621,84 @@ class _QuickActionCard extends StatelessWidget {
 }
 
 class _RequestCard extends StatelessWidget {
-  const _RequestCard({required this.item, required this.onConfirmReceipt});
+  const _RequestCard({
+    required this.item,
+    required this.title,
+    required this.quantityLabel,
+    required this.dateLabel,
+    required this.icon,
+    required this.onTap,
+    required this.onConfirmReceipt,
+  });
 
-  final _DummyRequestItem item;
+  final TransaksiPermintaan item;
+  final String title;
+  final String quantityLabel;
+  final String dateLabel;
+  final IconData icon;
+  final VoidCallback onTap;
   final VoidCallback onConfirmReceipt;
 
   @override
   Widget build(BuildContext context) {
-    final showConfirmButton = item.status == RequestStatus.approved;
+    final showConfirmButton = item.statusTransaksi == StatusTransaksi.disetujui;
 
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.screenX),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceCard,
+    return Material(
+      color: AppColors.surfaceCard,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadii.confirm),
-        border: Border.all(color: AppColors.borderHairline),
+        side: const BorderSide(color: AppColors.borderHairline),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadii.confirm),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.screenX),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceHero,
-                  borderRadius: BorderRadius.circular(AppRadii.tile),
-                ),
-                child: Icon(item.icon, size: 22, color: AppColors.onSurface),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(item.title, style: AppTypography.cardTitle),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${item.quantityLabel} · ${item.dateLabel}',
-                      style: AppTypography.metaXs.copyWith(
-                        fontFeatures: AppTypography.tabularNums,
-                      ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceHero,
+                      borderRadius: BorderRadius.circular(AppRadii.tile),
                     ),
-                  ],
-                ),
+                    child: Icon(icon, size: 22, color: AppColors.onSurface),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title, style: AppTypography.cardTitle),
+                        const SizedBox(height: 2),
+                        Text(
+                          '$quantityLabel · $dateLabel',
+                          style: AppTypography.metaXs.copyWith(
+                            fontFeatures: AppTypography.tabularNums,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  _StatusBadge(status: item.statusTransaksi),
+                ],
               ),
-              const SizedBox(width: AppSpacing.sm),
-              _StatusBadge(status: item.status),
+              if (showConfirmButton) ...[
+                const SizedBox(height: AppSpacing.md),
+                ElevatedButton(
+                  onPressed: onConfirmReceipt,
+                  child: const Text('Konfirmasi Penerimaan'),
+                ),
+              ],
             ],
           ),
-          if (showConfirmButton) ...[
-            const SizedBox(height: AppSpacing.md),
-            ElevatedButton(
-              onPressed: onConfirmReceipt,
-              child: const Text('Konfirmasi Penerimaan'),
-            ),
-          ],
-        ],
+        ),
       ),
     );
   }
@@ -640,28 +707,28 @@ class _RequestCard extends StatelessWidget {
 class _StatusBadge extends StatelessWidget {
   const _StatusBadge({required this.status, this.compact = false});
 
-  final RequestStatus status;
+  final StatusTransaksi status;
   final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final (label, bgColor, textColor) = switch (status) {
-      RequestStatus.pending => (
+      StatusTransaksi.diajukan => (
         'Diajukan',
         AppColors.statusPendingBg,
         AppColors.statusPendingText,
       ),
-      RequestStatus.approved => (
+      StatusTransaksi.disetujui => (
         'Disetujui',
         AppColors.statusApprovedBg,
         AppColors.statusApprovedText,
       ),
-      RequestStatus.rejected => (
+      StatusTransaksi.ditolak => (
         'Ditolak',
         AppColors.statusRejectedBg,
         AppColors.statusRejectedText,
       ),
-      RequestStatus.received => (
+      StatusTransaksi.diterima => (
         'Diterima',
         AppColors.statusReceivedBg,
         AppColors.statusReceivedText,

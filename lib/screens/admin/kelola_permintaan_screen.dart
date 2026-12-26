@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:stok_gudang/models/models.dart';
 import 'package:stok_gudang/screens/admin/detail_permintaan_admin_screen.dart';
+import 'package:stok_gudang/services/gudang_store.dart';
 import 'package:stok_gudang/theme/app_theme.dart';
 
-/// Filter status pada halaman kelola permintaan Kepala Gudang.
 enum _FilterStatus {
   semua('Semua'),
   diajukan('Diajukan'),
@@ -26,14 +26,12 @@ enum _FilterStatus {
   }
 }
 
-/// Halaman Daftar / Kelola Permintaan Masuk untuk Kepala Gudang.
 class KelolaPermintaanScreen extends StatefulWidget {
   const KelolaPermintaanScreen({
     super.key,
     this.filterAwal,
   });
 
-  /// Filter status awal opsional ketika halaman dibuka dari dasbor.
   final StatusTransaksi? filterAwal;
 
   @override
@@ -65,9 +63,8 @@ class _KelolaPermintaanScreenState extends State<KelolaPermintaanScreen> {
   @override
   void initState() {
     super.initState();
-    _daftarTransaksi = List<TransaksiPermintaan>.from(
-      DummyData.transaksiPermintaans,
-    )..sort((a, b) => b.tanggalPengajuan.compareTo(a.tanggalPengajuan));
+    _syncFromStore();
+    GudangStore.instance.addListener(_onStoreChanged);
 
     _filterAktif = switch (widget.filterAwal) {
       StatusTransaksi.diajukan => _FilterStatus.diajukan,
@@ -78,8 +75,24 @@ class _KelolaPermintaanScreenState extends State<KelolaPermintaanScreen> {
     };
   }
 
+  void _syncFromStore() {
+    _daftarTransaksi = List<TransaksiPermintaan>.from(
+      GudangStore.instance.transaksiPermintaans,
+    )..sort((a, b) => b.tanggalPengajuan.compareTo(a.tanggalPengajuan));
+    _alasanPenolakanById
+      ..clear()
+      ..addAll(GudangStore.instance.alasanPenolakan);
+  }
+
+  void _onStoreChanged() {
+    if (mounted) {
+      setState(_syncFromStore);
+    }
+  }
+
   @override
   void dispose() {
+    GudangStore.instance.removeListener(_onStoreChanged);
     _searchController.dispose();
     super.dispose();
   }
@@ -91,9 +104,9 @@ class _KelolaPermintaanScreenState extends State<KelolaPermintaanScreen> {
       if (!_filterAktif.cocok(trx.statusTransaksi)) return false;
       if (query.isEmpty) return true;
 
-      final barang = DummyData.findBarangById(trx.idBarang);
-      final pemohon = DummyData.findUserById(trx.idUser);
-      final divisi = DummyData.divisiUser(trx.idUser);
+      final barang = GudangStore.instance.findBarangById(trx.idBarang);
+      final pemohon = GudangStore.instance.findUserById(trx.idUser);
+      final divisi = GudangStore.instance.divisiUser(trx.idUser);
 
       return trx.idTransaksi.toLowerCase().contains(query) ||
           (barang?.namaBarang.toLowerCase().contains(query) ?? false) ||
@@ -135,29 +148,46 @@ class _KelolaPermintaanScreenState extends State<KelolaPermintaanScreen> {
     } else if (transaksiBaru.statusTransaksi != StatusTransaksi.ditolak) {
       _alasanPenolakanById.remove(transaksiBaru.idTransaksi);
     }
+
+    TransaksiPermintaan? dataLama;
+    for (final item in GudangStore.instance.transaksiPermintaans) {
+      if (item.idTransaksi == transaksiBaru.idTransaksi) {
+        dataLama = item;
+        break;
+      }
+    }
+    final alasanLama =
+        GudangStore.instance.alasanPenolakanUntuk(transaksiBaru.idTransaksi);
+    if (dataLama == null ||
+        dataLama.statusTransaksi != transaksiBaru.statusTransaksi ||
+        alasanLama != _alasanPenolakanById[transaksiBaru.idTransaksi]) {
+      GudangStore.instance.updateStatusTransaksi(
+        idTransaksi: transaksiBaru.idTransaksi,
+        statusBaru: transaksiBaru.statusTransaksi,
+        alasanPenolakan: alasanPenolakan,
+      );
+    }
   }
 
   Future<void> _bukaDetail(TransaksiPermintaan transaksi) async {
     final hasil = await Navigator.of(context).push<TransaksiPermintaan>(
-      MaterialPageRoute(
+      MaterialPageRoute<TransaksiPermintaan>(
         builder: (_) => DetailPermintaanAdminScreen(
           transaksi: transaksi,
           alasanPenolakanAwal: _alasanPenolakanById[transaksi.idTransaksi],
           onStatusDiperbarui: (updated, alasanPenolakan) {
             if (!mounted) return;
-            setState(() => _perbaruiTransaksiLokal(updated, alasanPenolakan));
+            _perbaruiTransaksiLokal(updated, alasanPenolakan);
           },
         ),
       ),
     );
 
     if (hasil != null && mounted) {
-      setState(() {
-        _perbaruiTransaksiLokal(
-          hasil,
-          _alasanPenolakanById[hasil.idTransaksi],
-        );
-      });
+      _perbaruiTransaksiLokal(
+        hasil,
+        _alasanPenolakanById[hasil.idTransaksi],
+      );
     }
   }
 
@@ -460,9 +490,7 @@ class _KelolaPermintaanScreenState extends State<KelolaPermintaanScreen> {
               border: Border.all(color: AppColors.borderHairline, width: 1),
             ),
             child: Icon(
-              adaPencarian
-                  ? Icons.search_off_rounded
-                  : Icons.inbox_outlined,
+              adaPencarian ? Icons.search_off_rounded : Icons.inbox_outlined,
               size: 32,
               color: AppColors.inkSecondary,
             ),
@@ -586,10 +614,10 @@ class _PermintaanAdminCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pemohon = DummyData.findUserById(transaksi.idUser);
-    final divisi = DummyData.divisiUser(transaksi.idUser);
-    final barang = DummyData.findBarangById(transaksi.idBarang);
-    final satuan = DummyData.satuanBarang(transaksi.idBarang);
+    final pemohon = GudangStore.instance.findUserById(transaksi.idUser);
+    final divisi = GudangStore.instance.divisiUser(transaksi.idUser);
+    final barang = GudangStore.instance.findBarangById(transaksi.idBarang);
+    final satuan = GudangStore.instance.satuanBarang(transaksi.idBarang);
     final namaPemohon = pemohon?.nama ?? 'Staf Gudang';
     final namaBarang = barang?.namaBarang ?? 'Barang tidak ditemukan';
     final kodeBarang = barang?.kodeBarang ?? '-';

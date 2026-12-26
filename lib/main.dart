@@ -6,7 +6,6 @@ void main() {
   runApp(const StokGudangApp());
 }
 
-/// Aplikasi Stok Gudang dan Permintaan Barang.
 class StokGudangApp extends StatelessWidget {
   const StokGudangApp({super.key});
 

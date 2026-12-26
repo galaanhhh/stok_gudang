@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:stok_gudang/models/models.dart';
 import 'package:stok_gudang/screens/home_screen.dart';
 import 'package:stok_gudang/screens/login_screen.dart';
+import 'package:stok_gudang/services/gudang_store.dart';
 import 'package:stok_gudang/theme/app_theme.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -59,12 +59,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     final nama = _namaController.text.trim();
     final username = _usernameController.text.trim();
-    final newUser = User(
-      idUser: 'usr-${DateTime.now().millisecondsSinceEpoch}',
+    final newUser = GudangStore.instance.registerStaf(
       nama: nama,
       username: username,
-      role: UserRole.staf,
     );
+    GudangStore.instance.setActiveUser(newUser.idUser);
 
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -76,7 +75,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(
-        builder: (_) => HomeScreen(userName: newUser.nama),
+        builder: (_) => HomeScreen(
+          userName: newUser.nama,
+          currentUserId: newUser.idUser,
+        ),
       ),
       (route) => false,
     );
@@ -202,7 +204,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   if (trimmed.contains(' ')) {
                     return 'Username tidak boleh mengandung spasi';
                   }
-                  final isTaken = DummyData.users.any(
+                  final isTaken = GudangStore.instance.users.any(
                     (user) =>
                         user.username.toLowerCase() == trimmed.toLowerCase(),
                   );

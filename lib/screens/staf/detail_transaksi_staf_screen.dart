@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:stok_gudang/models/models.dart';
+import 'package:stok_gudang/services/gudang_store.dart';
 import 'package:stok_gudang/theme/app_theme.dart';
 
-/// Halaman Detail Transaksi Permintaan untuk pengguna dengan peran Staf.
 class DetailTransaksiStafScreen extends StatefulWidget {
   const DetailTransaksiStafScreen({super.key, required this.transaksi});
 
@@ -47,8 +47,8 @@ class _DetailTransaksiStafScreenState extends State<DetailTransaksiStafScreen> {
   }
 
   Future<void> _tampilkanDialogKonfirmasi() async {
-    final barang = DummyData.findBarangById(_transaksi.idBarang);
-    final satuan = DummyData.satuanBarang(_transaksi.idBarang);
+    final barang = GudangStore.instance.findBarangById(_transaksi.idBarang);
+    final satuan = GudangStore.instance.satuanBarang(_transaksi.idBarang);
     final namaBarang = barang?.namaBarang ?? 'barang ini';
 
     final dikonfirmasi = await showDialog<bool>(
@@ -218,13 +218,13 @@ class _DetailTransaksiStafScreenState extends State<DetailTransaksiStafScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final barang = DummyData.findBarangById(_transaksi.idBarang);
-    final pemohon = DummyData.findUserById(_transaksi.idUser);
+    final barang = GudangStore.instance.findBarangById(_transaksi.idBarang);
+    final pemohon = GudangStore.instance.findUserById(_transaksi.idUser);
     final kategori = barang != null
-        ? DummyData.findKategoriById(barang.idKategori)
+        ? GudangStore.instance.findKategoriById(barang.idKategori)
         : null;
-    final satuan = DummyData.satuanBarang(_transaksi.idBarang);
-    final divisi = DummyData.divisiUser(_transaksi.idUser);
+    final satuan = GudangStore.instance.satuanBarang(_transaksi.idBarang);
+    final divisi = GudangStore.instance.divisiUser(_transaksi.idUser);
     final bisaKonfirmasi =
         _transaksi.statusTransaksi == StatusTransaksi.disetujui;
 

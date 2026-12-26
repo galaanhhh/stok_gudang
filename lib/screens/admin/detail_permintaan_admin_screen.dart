@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:stok_gudang/models/models.dart';
+import 'package:stok_gudang/services/gudang_store.dart';
 import 'package:stok_gudang/theme/app_theme.dart';
 
-/// Halaman Detail Permintaan Masuk untuk Kepala Gudang beserta aksi persetujuan.
 class DetailPermintaanAdminScreen extends StatefulWidget {
   const DetailPermintaanAdminScreen({
     super.key,
@@ -12,11 +12,7 @@ class DetailPermintaanAdminScreen extends StatefulWidget {
   });
 
   final TransaksiPermintaan transaksi;
-
-  /// Catatan alasan penolakan lokal opsional dari sesi daftar.
   final String? alasanPenolakanAwal;
-
-  /// Callback opsional ketika status berhasil diperbarui secara lokal.
   final void Function(TransaksiPermintaan transaksi, String? alasanPenolakan)?
   onStatusDiperbarui;
 
@@ -85,9 +81,9 @@ class _DetailPermintaanAdminScreenState
   }
 
   Future<void> _tampilkanDialogSetujui() async {
-    final barang = DummyData.findBarangById(_transaksi.idBarang);
-    final pemohon = DummyData.findUserById(_transaksi.idUser);
-    final satuan = DummyData.satuanBarang(_transaksi.idBarang);
+    final barang = GudangStore.instance.findBarangById(_transaksi.idBarang);
+    final pemohon = GudangStore.instance.findUserById(_transaksi.idUser);
+    final satuan = GudangStore.instance.satuanBarang(_transaksi.idBarang);
     final namaBarang = barang?.namaBarang ?? 'barang ini';
     final namaPemohon = pemohon?.nama ?? 'pemohon';
     final stokSaatIni = barang?.stok ?? 0;
@@ -262,9 +258,9 @@ class _DetailPermintaanAdminScreenState
   }
 
   Future<void> _tampilkanDialogTolak() async {
-    final barang = DummyData.findBarangById(_transaksi.idBarang);
-    final pemohon = DummyData.findUserById(_transaksi.idUser);
-    final satuan = DummyData.satuanBarang(_transaksi.idBarang);
+    final barang = GudangStore.instance.findBarangById(_transaksi.idBarang);
+    final pemohon = GudangStore.instance.findUserById(_transaksi.idUser);
+    final satuan = GudangStore.instance.satuanBarang(_transaksi.idBarang);
     final namaBarang = barang?.namaBarang ?? 'barang ini';
     final namaPemohon = pemohon?.nama ?? 'pemohon';
 
@@ -310,16 +306,16 @@ class _DetailPermintaanAdminScreenState
 
   @override
   Widget build(BuildContext context) {
-    final barang = DummyData.findBarangById(_transaksi.idBarang);
-    final pemohon = DummyData.findUserById(_transaksi.idUser);
+    final barang = GudangStore.instance.findBarangById(_transaksi.idBarang);
+    final pemohon = GudangStore.instance.findUserById(_transaksi.idUser);
     final kategori = barang != null
-        ? DummyData.findKategoriById(barang.idKategori)
+        ? GudangStore.instance.findKategoriById(barang.idKategori)
         : null;
     final pemasok = barang != null
-        ? DummyData.findPemasokById(barang.idPemasok)
+        ? GudangStore.instance.findPemasokById(barang.idPemasok)
         : null;
-    final satuan = DummyData.satuanBarang(_transaksi.idBarang);
-    final divisi = DummyData.divisiUser(_transaksi.idUser);
+    final satuan = GudangStore.instance.satuanBarang(_transaksi.idBarang);
+    final divisi = GudangStore.instance.divisiUser(_transaksi.idUser);
     final stok = barang?.stok ?? 0;
     final stokCukup = barang != null && stok >= _transaksi.jumlahPermintaan;
     final bisaDiproses = _transaksi.statusTransaksi == StatusTransaksi.diajukan;

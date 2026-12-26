@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:stok_gudang/models/models.dart';
+import 'package:stok_gudang/screens/admin/daftar_barang_admin_screen.dart';
+import 'package:stok_gudang/screens/admin/daftar_pemasok_screen.dart';
+import 'package:stok_gudang/screens/admin/kelola_permintaan_screen.dart';
+import 'package:stok_gudang/services/gudang_store.dart';
 import 'package:stok_gudang/theme/app_theme.dart';
 import 'package:stok_gudang/widgets/logout_dialog.dart';
 
@@ -17,13 +21,31 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   bool _isSpeedDialOpen = false;
 
   late final User _currentAdmin = _resolveAdminUser();
-  late final List<Barang> _barangs = List<Barang>.of(DummyData.barangs);
-  late final List<Pemasok> _pemasoks = List<Pemasok>.of(DummyData.pemasoks);
-  late final List<TransaksiPermintaan> _transaksiList =
-      List<TransaksiPermintaan>.of(DummyData.transaksiPermintaans);
+  List<Barang> get _barangs => GudangStore.instance.barangs;
+  List<Pemasok> get _pemasoks => GudangStore.instance.pemasoks;
+  List<TransaksiPermintaan> get _transaksiList =>
+      GudangStore.instance.transaksiPermintaans;
+
+  @override
+  void initState() {
+    super.initState();
+    GudangStore.instance.addListener(_onStoreChanged);
+  }
+
+  @override
+  void dispose() {
+    GudangStore.instance.removeListener(_onStoreChanged);
+    super.dispose();
+  }
+
+  void _onStoreChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
 
   User _resolveAdminUser() {
-    final defaultAdmin = DummyData.users.firstWhere(
+    final defaultAdmin = GudangStore.instance.users.firstWhere(
       (user) => user.role == UserRole.kepalaGudang,
       orElse: () => const User(
         idUser: 'usr-001',
@@ -75,16 +97,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     TransaksiPermintaan target,
     StatusTransaksi nextStatus,
   ) {
-    final index = _transaksiList.indexWhere(
-      (item) => item.idTransaksi == target.idTransaksi,
+    final diperbarui = GudangStore.instance.updateStatusTransaksi(
+      idTransaksi: target.idTransaksi,
+      statusBaru: nextStatus,
     );
-    if (index == -1) return;
+    if (diperbarui == null) return;
 
-    setState(() {
-      _transaksiList[index] = target.copyWith(statusTransaksi: nextStatus);
-    });
-
-    final barang = DummyData.findBarangById(target.idBarang);
+    final barang = GudangStore.instance.findBarangById(target.idBarang);
     final namaBarang = barang?.namaBarang ?? 'Barang';
     final statusLabel =
         nextStatus == StatusTransaksi.disetujui ? 'disetujui' : 'ditolak';
@@ -99,10 +118,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   }
 
   void _openReviewSheet(TransaksiPermintaan trx) {
-    final requester = DummyData.findUserById(trx.idUser);
-    final barang = DummyData.findBarangById(trx.idBarang);
-    final satuan = DummyData.satuanBarang(trx.idBarang);
-    final divisi = DummyData.divisiUser(trx.idUser);
+    final requester = GudangStore.instance.findUserById(trx.idUser);
+    final barang = GudangStore.instance.findBarangById(trx.idBarang);
+    final satuan = GudangStore.instance.satuanBarang(trx.idBarang);
+    final divisi = GudangStore.instance.divisiUser(trx.idUser);
 
     showModalBottomSheet<void>(
       context: context,
@@ -216,9 +235,39 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               child: Stack(
                 children: [
                   Positioned.fill(
-                    child: _selectedNavIndex == 0
-                        ? _buildDashboardBody(context, navTotalHeight)
-                        : _buildSecondaryTabPlaceholder(navTotalHeight),
+                    bottom: _selectedNavIndex == 0 ? 0 : navTotalHeight,
+                    child: switch (_selectedNavIndex) {
+                      1 => MediaQuery.removePadding(
+                        context: context,
+                        removeBottom: true,
+                        child: DaftarBarangAdminScreen(
+                          initialBarangs: GudangStore.instance.barangs,
+                          initialKategoris: GudangStore.instance.kategoris,
+                          initialPemasoks: GudangStore.instance.pemasoks,
+                          onBarangsChanged: GudangStore.instance.updateBarangs,
+                          onKategorisChanged:
+                              GudangStore.instance.updateKategoris,
+                          onPemasoksChanged:
+                              GudangStore.instance.updatePemasoks,
+                        ),
+                      ),
+                      2 => MediaQuery.removePadding(
+                        context: context,
+                        removeBottom: true,
+                        child: DaftarPemasokScreen(
+                          initialPemasoks: GudangStore.instance.pemasoks,
+                          barangs: GudangStore.instance.barangs,
+                          onPemasoksChanged:
+                              GudangStore.instance.updatePemasoks,
+                        ),
+                      ),
+                      3 => MediaQuery.removePadding(
+                        context: context,
+                        removeBottom: true,
+                        child: const KelolaPermintaanScreen(),
+                      ),
+                      _ => _buildDashboardBody(context, navTotalHeight),
+                    },
                   ),
                   Positioned.fill(
                     bottom: navTotalHeight,
@@ -462,80 +511,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             ),
           ],
       ],
-    );
-  }
-
-  Widget _buildSecondaryTabPlaceholder(double navTotalHeight) {
-    final (icon, title, subtitle) = switch (_selectedNavIndex) {
-      1 => (
-        Icons.inventory_2_outlined,
-        'Daftar & Stok Barang',
-        'Terdapat ${_barangs.length} data barang master yang siap dikelola pada tahap integrasi penuh.',
-      ),
-      2 => (
-        Icons.local_shipping_outlined,
-        'Daftar Data Master Pemasok',
-        'Terdapat ${_pemasoks.length} pemasok terdaftar yang siap dikelola pada tahap integrasi penuh.',
-      ),
-      _ => (
-        Icons.assignment_outlined,
-        'Daftar Permintaan Masuk',
-        'Terdapat ${_transaksiList.length} transaksi permintaan barang untuk ditinjau pada tahap integrasi penuh.',
-      ),
-    };
-
-    return SafeArea(
-      bottom: false,
-      child: Center(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            AppSpacing.screenX,
-            AppSpacing.screenX,
-            AppSpacing.screenX,
-            navTotalHeight + AppSpacing.screenX,
-          ),
-          child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(AppSpacing.xl),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceCard,
-              borderRadius: BorderRadius.circular(AppRadii.confirm),
-              border: Border.all(color: AppColors.borderHairline),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 52,
-                  height: 52,
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceHero,
-                    borderRadius: BorderRadius.circular(AppRadii.card),
-                  ),
-                  child: Icon(icon, color: AppColors.onSurface),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Text(
-                  title,
-                  textAlign: TextAlign.center,
-                  style: AppTypography.sectionTitle,
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  subtitle,
-                  textAlign: TextAlign.center,
-                  style: AppTypography.metaXs,
-                ),
-                const SizedBox(height: AppSpacing.screenX),
-                ElevatedButton(
-                  onPressed: () => _selectNavTab(0),
-                  child: const Text('Kembali ke Dasbor'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }
@@ -797,10 +772,10 @@ class _IncomingRequestCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final user = DummyData.findUserById(transaksi.idUser);
-    final barang = DummyData.findBarangById(transaksi.idBarang);
-    final divisi = DummyData.divisiUser(transaksi.idUser);
-    final satuan = DummyData.satuanBarang(transaksi.idBarang);
+    final user = GudangStore.instance.findUserById(transaksi.idUser);
+    final barang = GudangStore.instance.findBarangById(transaksi.idBarang);
+    final divisi = GudangStore.instance.divisiUser(transaksi.idUser);
+    final satuan = GudangStore.instance.satuanBarang(transaksi.idBarang);
     final icon = transaksi.idBarang == 'brg-001'
         ? Icons.receipt_long_outlined
         : Icons.inventory_2_outlined;

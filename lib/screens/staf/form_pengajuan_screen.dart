@@ -1,14 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:stok_gudang/screens/shared/barcode_scanner_screen.dart';
 import 'package:stok_gudang/screens/staf/katalog_staf_screen.dart';
+import 'package:stok_gudang/services/gudang_store.dart';
 import 'package:stok_gudang/theme/app_theme.dart';
 
-/// Form permintaan barang staf. Pengiriman Firestore dilakukan saat integrasi.
 class FormPengajuanScreen extends StatefulWidget {
-  const FormPengajuanScreen({super.key, this.barangAwal, this.daftarBarang});
+  const FormPengajuanScreen({
+    super.key,
+    this.barangAwal,
+    this.daftarBarang,
+    this.currentUserId,
+    this.kembalikanAksi = false,
+  });
 
   final BarangStaf? barangAwal;
   final List<BarangStaf>? daftarBarang;
+  final String? currentUserId;
+  final bool kembalikanAksi;
 
   @override
   State<FormPengajuanScreen> createState() => _FormPengajuanScreenState();
@@ -85,13 +93,27 @@ class _FormPengajuanScreenState extends State<FormPengajuanScreen> {
       return;
     }
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    final id = 'TRX-${DateTime.now().millisecondsSinceEpoch.toString().substring(6)}';
-    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _KonfirmasiPengajuanScreen(
-      idTransaksi: id,
-      barang: _terpilih!,
-      jumlah: _jumlah,
-    )));
-    if (mounted) Navigator.of(context).pop();
+    final transaksi = GudangStore.instance.tambahPengajuan(
+      idUser: widget.currentUserId ?? GudangStore.instance.activeUserId,
+      idBarang: _terpilih!.id,
+      jumlahPermintaan: _jumlah,
+      alasanPermintaan: _alasanController.text.trim(),
+    );
+    final aksi = await Navigator.of(context).push<String>(
+      MaterialPageRoute<String>(
+        builder: (_) => _KonfirmasiPengajuanScreen(
+          idTransaksi: transaksi.idTransaksi,
+          barang: _terpilih!,
+          jumlah: _jumlah,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (widget.kembalikanAksi) {
+      Navigator.of(context).pop(aksi);
+    } else {
+      Navigator.of(context).pop();
+    }
   }
 
   void _beriPesan(String pesan) {
@@ -281,9 +303,9 @@ class _KonfirmasiPengajuanScreen extends StatelessWidget {
             Text('Barang: ${barang.nama} ($jumlah ${barang.satuan})', style: AppTypography.bodySm),
           ])),
           const SizedBox(height: AppSpacing.lg),
-          SizedBox(width: double.infinity, child: ElevatedButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Lihat Riwayat Permintaan'))),
+          SizedBox(width: double.infinity, child: ElevatedButton(onPressed: () => Navigator.of(context).pop('riwayat'), child: const Text('Lihat Riwayat Permintaan'))),
           const SizedBox(height: AppSpacing.sm),
-          SizedBox(width: double.infinity, child: OutlinedButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Kembali ke Beranda'))),
+          SizedBox(width: double.infinity, child: OutlinedButton(onPressed: () => Navigator.of(context).pop('beranda'), child: const Text('Kembali ke Beranda'))),
         ]),
       ))),
     ))),
