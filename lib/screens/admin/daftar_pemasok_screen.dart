@@ -1,199 +1,371 @@
 import 'package:flutter/material.dart';
 import 'package:stok_gudang/models/models.dart';
+import 'package:stok_gudang/screens/admin/form_pemasok_screen.dart';
 import 'package:stok_gudang/theme/app_theme.dart';
 
-class FormPemasokScreen extends StatefulWidget {
-  const FormPemasokScreen({
+class DaftarPemasokScreen extends StatefulWidget {
+  const DaftarPemasokScreen({
     super.key,
-    this.pemasok,
-    this.existingPemasoks,
+    this.initialPemasoks,
+    this.barangs,
+    this.onPemasoksChanged,
   });
 
-  final Pemasok? pemasok;
-  final List<Pemasok>? existingPemasoks;
+  final List<Pemasok>? initialPemasoks;
+  final List<Barang>? barangs;
+  final ValueChanged<List<Pemasok>>? onPemasoksChanged;
 
   @override
-  State<FormPemasokScreen> createState() => _FormPemasokScreenState();
+  State<DaftarPemasokScreen> createState() => _DaftarPemasokScreenState();
 }
 
-class _FormPemasokScreenState extends State<FormPemasokScreen> {
-  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+class _DaftarPemasokScreenState extends State<DaftarPemasokScreen> {
+  final TextEditingController _searchController = TextEditingController();
 
-  late final TextEditingController _namaController;
-  late final TextEditingController _kontakController;
-  late final TextEditingController _alamatController;
-  late final List<Pemasok> _daftarPemasok;
-
-  bool get _isEdit => widget.pemasok != null;
+  late List<Pemasok> _pemasoks;
+  late List<Barang> _barangs;
 
   @override
   void initState() {
     super.initState();
-    _daftarPemasok = widget.existingPemasoks ?? DummyData.pemasoks;
-
-    final awal = widget.pemasok;
-    _namaController = TextEditingController(text: awal?.namaPemasok ?? '');
-    _kontakController = TextEditingController(text: awal?.kontakPemasok ?? '');
-    _alamatController = TextEditingController(text: awal?.alamatPemasok ?? '');
+    _pemasoks =
+        List<Pemasok>.from(widget.initialPemasoks ?? DummyData.pemasoks);
+    _barangs = List<Barang>.from(widget.barangs ?? DummyData.barangs);
   }
 
   @override
   void dispose() {
-    _namaController.dispose();
-    _kontakController.dispose();
-    _alamatController.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
-  void _simpan() {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+  List<Pemasok> get _pemasokTerfilter {
+    final query = _searchController.text.trim().toLowerCase();
+    if (query.isEmpty) return _pemasoks;
 
-    final hasil = Pemasok(
-      idPemasok: widget.pemasok?.idPemasok ??
-          'sup-${DateTime.now().millisecondsSinceEpoch}',
-      namaPemasok: _namaController.text.trim(),
-      kontakPemasok: _kontakController.text.trim(),
-      alamatPemasok: _alamatController.text.trim(),
+    return _pemasoks.where((pemasok) {
+      return pemasok.namaPemasok.toLowerCase().contains(query) ||
+          pemasok.kontakPemasok.toLowerCase().contains(query) ||
+          pemasok.alamatPemasok.toLowerCase().contains(query);
+    }).toList();
+  }
+
+  int _hitungBarangPemasok(String idPemasok) {
+    return _barangs.where((barang) => barang.idPemasok == idPemasok).length;
+  }
+
+  IconData _ikonPemasok(String nama) {
+    final lower = nama.trim().toLowerCase();
+    if (lower.startsWith('pt ') || lower.startsWith('pt.')) {
+      return Icons.apartment_outlined;
+    }
+    return Icons.storefront_outlined;
+  }
+
+  void _beritahuPesan(String pesan) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(pesan)));
+  }
+
+  void _kirimPerubahan() {
+    widget.onPemasoksChanged?.call(List<Pemasok>.unmodifiable(_pemasoks));
+  }
+
+  Future<void> _bukaFormTambahPemasok() async {
+    final hasil = await Navigator.of(context).push<Pemasok>(
+      MaterialPageRoute<Pemasok>(
+        builder: (_) => FormPemasokScreen(existingPemasoks: _pemasoks),
+      ),
+    );
+    if (!mounted || hasil == null) return;
+
+    setState(() {
+      _pemasoks.insert(0, hasil);
+    });
+    _kirimPerubahan();
+    _beritahuPesan('Pemasok ${hasil.namaPemasok} berhasil ditambahkan.');
+  }
+
+  Future<void> _bukaFormEditPemasok(Pemasok pemasok) async {
+    final hasil = await Navigator.of(context).push<Pemasok>(
+      MaterialPageRoute<Pemasok>(
+        builder: (_) => FormPemasokScreen(
+          pemasok: pemasok,
+          existingPemasoks: _pemasoks,
+        ),
+      ),
+    );
+    if (!mounted || hasil == null) return;
+
+    final index =
+        _pemasoks.indexWhere((item) => item.idPemasok == hasil.idPemasok);
+    if (index == -1) return;
+
+    setState(() {
+      _pemasoks[index] = hasil;
+    });
+    _kirimPerubahan();
+    _beritahuPesan('Pemasok ${hasil.namaPemasok} berhasil diperbarui.');
+  }
+
+  Future<void> _konfirmasiHapusPemasok(Pemasok pemasok) async {
+    final jumlahDipakai = _hitungBarangPemasok(pemasok.idPemasok);
+    if (jumlahDipakai > 0) {
+      await showDialog<void>(
+        context: context,
+        barrierColor: AppColors.scrim.withValues(alpha: 0.72),
+        builder: (dialogContext) => Dialog(
+          backgroundColor: AppColors.surfaceCard,
+          surfaceTintColor: AppColors.surfaceCard,
+          insetPadding:
+              const EdgeInsets.symmetric(horizontal: AppSpacing.screenX),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadii.confirm),
+            side: const BorderSide(color: AppColors.borderHairline),
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: AppSpacing.mobileMaxWidth - 32,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.xl),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: const BoxDecoration(
+                      color: AppColors.statusPendingBg,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.info_outline,
+                      size: 24,
+                      color: AppColors.statusPendingText,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.screenX),
+                  const Text(
+                    'Tidak Dapat Dihapus',
+                    textAlign: TextAlign.center,
+                    style: AppTypography.headlineLg,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    'Pemasok ${pemasok.namaPemasok} masih terhubung dengan $jumlahDipakai barang. Ubah pemasok barang terkait terlebih dahulu.',
+                    textAlign: TextAlign.center,
+                    style: AppTypography.bodySm.copyWith(
+                      color: AppColors.inkSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.screenX),
+                  ElevatedButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(),
+                    child: const Text('Mengerti'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+
+    final hapus = await showDialog<bool>(
+      context: context,
+      barrierColor: AppColors.scrim.withValues(alpha: 0.82),
+      builder: (dialogContext) => Dialog(
+        backgroundColor: AppColors.surfaceCard,
+        surfaceTintColor: AppColors.surfaceCard,
+        insetPadding:
+            const EdgeInsets.symmetric(horizontal: AppSpacing.screenX),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.confirm),
+          side: const BorderSide(color: AppColors.borderHairline),
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            maxWidth: AppSpacing.mobileMaxWidth - 32,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.xl),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: const BoxDecoration(
+                    color: AppColors.statusRejectedBg,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.delete_outline,
+                    size: 24,
+                    color: AppColors.statusRejectedText,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.screenX),
+                const Text(
+                  'Hapus Data Pemasok?',
+                  textAlign: TextAlign.center,
+                  style: AppTypography.headlineLg,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  'Data pemasok yang dihapus tidak dapat dikembalikan lagi. Pastikan tidak ada barang yang masih terhubung.',
+                  textAlign: TextAlign.center,
+                  style: AppTypography.bodySm.copyWith(
+                    color: AppColors.inkSecondary,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.screenX),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(AppRadii.tile),
+                    border: Border.all(color: AppColors.borderHairline),
+                  ),
+                  child: Text(
+                    '${pemasok.namaPemasok} • ${pemasok.kontakPemasok}',
+                    textAlign: TextAlign.center,
+                    style: AppTypography.cardTitle.copyWith(
+                      fontFeatures: AppTypography.tabularNums,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.screenX),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () =>
+                            Navigator.of(dialogContext).pop(false),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 44),
+                          textStyle: AppTypography.cardTitle,
+                        ),
+                        child: const Text('Batal'),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.gap),
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: () => Navigator.of(dialogContext).pop(true),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.statusRejectedText,
+                          foregroundColor: AppColors.onPrimary,
+                          minimumSize: const Size(0, 44),
+                        ),
+                        child: const Text('Ya, Hapus'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
 
-    Navigator.of(context).pop(hasil);
+    if (hapus != true || !mounted) return;
+
+    setState(() {
+      _pemasoks.removeWhere((item) => item.idPemasok == pemasok.idPemasok);
+    });
+    _kirimPerubahan();
+    _beritahuPesan('Pemasok ${pemasok.namaPemasok} berhasil dihapus.');
   }
 
   @override
   Widget build(BuildContext context) {
     final topInset = MediaQuery.paddingOf(context).top;
+    final hasilFilter = _pemasokTerfilter;
+    final kosongPenuh = _pemasoks.isEmpty;
 
     return Scaffold(
       backgroundColor: AppColors.surface,
+      floatingActionButton: kosongPenuh
+          ? null
+          : Container(
+              width: 56,
+              height: 56,
+              decoration: const BoxDecoration(
+                color: AppColors.fab,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.ambientShadow,
+                    blurRadius: 14,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Material(
+                type: MaterialType.transparency,
+                shape: const CircleBorder(),
+                child: InkWell(
+                  onTap: _bukaFormTambahPemasok,
+                  customBorder: const CircleBorder(),
+                  child: const Tooltip(
+                    message: 'Tambah Pemasok Baru',
+                    child: Icon(
+                      Icons.add,
+                      size: 26,
+                      color: AppColors.fabIcon,
+                    ),
+                  ),
+                ),
+              ),
+            ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(
             maxWidth: AppSpacing.mobileMaxWidth,
           ),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _buildHeader(topInset),
               Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(AppSpacing.screenX),
-                  child: Container(
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceCard,
-                      borderRadius: BorderRadius.circular(AppRadii.confirm),
-                      border: Border.all(color: AppColors.borderHairline),
-                    ),
-                    child: Form(
-                      key: _formKey,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _LabeledField(
-                            label: 'Nama Pemasok',
-                            child: TextFormField(
-                              controller: _namaController,
-                              textCapitalization: TextCapitalization.words,
-                              textInputAction: TextInputAction.next,
-                              style: AppTypography.bodySm,
-                              decoration: const InputDecoration(
-                                hintText: 'Contoh: PT Sinar Kertas Nusantara',
-                              ),
-                              validator: (value) {
-                                final bersih = value?.trim() ?? '';
-                                if (bersih.isEmpty) {
-                                  return 'Nama pemasok wajib diisi';
-                                }
-                                final duplikat = _daftarPemasok.any(
-                                  (item) =>
-                                      item.idPemasok !=
-                                          widget.pemasok?.idPemasok &&
-                                      item.namaPemasok.toLowerCase() ==
-                                          bersih.toLowerCase(),
-                                );
-                                if (duplikat) {
-                                  return 'Nama pemasok sudah terdaftar';
-                                }
-                                return null;
-                              },
-                            ),
+                child: hasilFilter.isEmpty
+                    ? Center(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.screenX,
+                            AppSpacing.lg,
+                            AppSpacing.screenX,
+                            96,
                           ),
-                          const SizedBox(height: AppSpacing.screenX),
-                          _LabeledField(
-                            label: 'Kontak / Nomor Telepon',
-                            child: TextFormField(
-                              controller: _kontakController,
-                              keyboardType: TextInputType.phone,
-                              textInputAction: TextInputAction.next,
-                              style: AppTypography.bodySm.copyWith(
-                                fontFeatures: AppTypography.tabularNums,
-                              ),
-                              decoration: const InputDecoration(
-                                hintText: 'Contoh: 021-5541-8890',
-                                prefixIcon: Icon(
-                                  Icons.phone_outlined,
-                                  size: 18,
-                                  color: AppColors.inkSecondary,
-                                ),
-                              ),
-                              validator: (value) {
-                                final bersih = value?.trim() ?? '';
-                                if (bersih.isEmpty) {
-                                  return 'Kontak pemasok wajib diisi';
-                                }
-                                if (bersih.length < 6 ||
-                                    !RegExp(r'\d').hasMatch(bersih)) {
-                                  return 'Masukkan nomor kontak yang valid';
-                                }
-                                return null;
-                              },
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.screenX),
-                          _LabeledField(
-                            label: 'Alamat Lengkap',
-                            child: TextFormField(
-                              controller: _alamatController,
-                              minLines: 3,
-                              maxLines: 4,
-                              textCapitalization: TextCapitalization.sentences,
-                              textInputAction: TextInputAction.done,
-                              style: AppTypography.bodySm,
-                              decoration: const InputDecoration(
-                                hintText:
-                                    'Contoh: Jl. Industri Raya No. 18, Bekasi',
-                              ),
-                              validator: (value) {
-                                final bersih = value?.trim() ?? '';
-                                if (bersih.isEmpty) {
-                                  return 'Alamat pemasok wajib diisi';
-                                }
-                                if (bersih.length < 5) {
-                                  return 'Alamat terlalu singkat';
-                                }
-                                return null;
-                              },
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.xl),
-                          ElevatedButton(
-                            onPressed: _simpan,
-                            child: Text(
-                              _isEdit ? 'Simpan Perubahan' : 'Simpan Pemasok',
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          OutlinedButton(
-                            onPressed: () => Navigator.of(context).pop(),
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size.fromHeight(44),
-                            ),
-                            child: const Text('Batal'),
-                          ),
-                        ],
+                          child: _buildEmptyState(kosongPenuh),
+                        ),
+                      )
+                    : ListView.separated(
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.screenX,
+                          0,
+                          AppSpacing.screenX,
+                          96,
+                        ),
+                        itemCount: hasilFilter.length,
+                        separatorBuilder: (context, index) =>
+                            const SizedBox(height: AppSpacing.gap),
+                        itemBuilder: (context, index) {
+                          final pemasok = hasilFilter[index];
+                          return _KartuPemasok(
+                            pemasok: pemasok,
+                            ikon: _ikonPemasok(pemasok.namaPemasok),
+                            onEdit: () => _bukaFormEditPemasok(pemasok),
+                            onHapus: () => _konfirmasiHapusPemasok(pemasok),
+                          );
+                        },
                       ),
-                    ),
-                  ),
-                ),
               ),
             ],
           ),
@@ -203,39 +375,218 @@ class _FormPemasokScreenState extends State<FormPemasokScreen> {
   }
 
   Widget _buildHeader(double topInset) {
-    return Container(
+    final bisaKembali = Navigator.of(context).canPop();
+    final pillBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(AppRadii.full),
+      borderSide: const BorderSide(color: AppColors.borderHairline, width: 1),
+    );
+
+    return Padding(
       padding: EdgeInsets.fromLTRB(
         AppSpacing.screenX,
-        topInset + AppSpacing.md,
+        topInset + AppSpacing.lg,
         AppSpacing.screenX,
-        AppSpacing.lg,
+        AppSpacing.md,
       ),
-      decoration: const BoxDecoration(
-        color: AppColors.surfaceHero,
-        borderRadius: BorderRadius.vertical(
-          bottom: Radius.circular(AppRadii.hero),
-        ),
-      ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Material(
-            color: AppColors.surfaceCard,
-            shape: const CircleBorder(
-              side: BorderSide(color: AppColors.borderHairline),
-            ),
-            child: InkWell(
-              onTap: () => Navigator.of(context).pop(),
-              customBorder: const CircleBorder(),
-              child: const SizedBox(
-                width: 36,
-                height: 36,
-                child: Icon(
-                  Icons.arrow_back,
-                  size: 18,
-                  color: AppColors.onSurface,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (bisaKembali) ...[
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.xs),
+                  child: Material(
+                    color: AppColors.surfaceCard,
+                    shape: const CircleBorder(
+                      side: BorderSide(color: AppColors.borderHairline),
+                    ),
+                    child: InkWell(
+                      onTap: () => Navigator.of(context).pop(),
+                      customBorder: const CircleBorder(),
+                      child: const SizedBox(
+                        width: 36,
+                        height: 36,
+                        child: Icon(
+                          Icons.arrow_back,
+                          size: 18,
+                          color: AppColors.onSurface,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Data Master Pemasok',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.headlineLg,
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      'Kelola daftar rekanan pemasok barang',
+                      style: AppTypography.bodySm.copyWith(
+                        color: AppColors.inkSecondary,
+                      ),
+                    ),
+                  ],
                 ),
               ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          SizedBox(
+            height: 44,
+            child: TextField(
+              controller: _searchController,
+              onChanged: (value) => setState(() {}),
+              textInputAction: TextInputAction.search,
+              style: AppTypography.bodySm,
+              decoration: InputDecoration(
+                filled: true,
+                fillColor: AppColors.surfaceCard,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.screenX,
+                  vertical: 11,
+                ),
+                hintText: 'Cari nama atau alamat pemasok...',
+                border: pillBorder,
+                enabledBorder: pillBorder,
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(AppRadii.full),
+                  borderSide:
+                      const BorderSide(color: AppColors.fab, width: 1.5),
+                ),
+                prefixIcon: const Icon(
+                  Icons.search,
+                  size: 18,
+                  color: AppColors.inkSecondary,
+                ),
+                suffixIcon: _searchController.text.isNotEmpty
+                    ? IconButton(
+                        onPressed: () {
+                          setState(() => _searchController.clear());
+                        },
+                        tooltip: 'Hapus pencarian',
+                        icon: const Icon(
+                          Icons.close,
+                          size: 18,
+                          color: AppColors.inkSecondary,
+                        ),
+                      )
+                    : null,
+              ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyState(bool kosongPenuh) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpacing.xxl),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceCard,
+        borderRadius: BorderRadius.circular(AppRadii.confirm),
+        border: Border.all(color: AppColors.borderHairline),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              color: AppColors.surfaceHero,
+              shape: BoxShape.circle,
+              border: Border.all(color: AppColors.borderHairline),
+            ),
+            child: const Icon(
+              Icons.storefront_outlined,
+              size: 30,
+              color: AppColors.fab,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.screenX),
+          Text(
+            kosongPenuh
+                ? 'Belum Ada Data Pemasok'
+                : 'Pemasok Tidak Ditemukan',
+            textAlign: TextAlign.center,
+            style: AppTypography.sectionTitle,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            kosongPenuh
+                ? 'Daftar rekanan pemasok masih kosong. Tambahkan pemasok pertama untuk mulai mengelola inventaris gudang.'
+                : 'Tidak ada pemasok yang cocok dengan kata kunci pencarian Anda.',
+            textAlign: TextAlign.center,
+            style: AppTypography.bodySm.copyWith(color: AppColors.inkSecondary),
+          ),
+          const SizedBox(height: AppSpacing.screenX),
+          if (kosongPenuh)
+            ElevatedButton(
+              onPressed: _bukaFormTambahPemasok,
+              child: const Text('+ Tambah Pemasok'),
+            )
+          else
+            OutlinedButton(
+              onPressed: () {
+                setState(() => _searchController.clear());
+              },
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(44),
+              ),
+              child: const Text('Reset Pencarian'),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _KartuPemasok extends StatelessWidget {
+  const _KartuPemasok({
+    required this.pemasok,
+    required this.ikon,
+    required this.onEdit,
+    required this.onHapus,
+  });
+
+  final Pemasok pemasok;
+  final IconData ikon;
+  final VoidCallback onEdit;
+  final VoidCallback onHapus;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceCard,
+        borderRadius: BorderRadius.circular(AppRadii.card),
+        border: Border.all(color: AppColors.borderHairline),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: AppColors.surfaceHero,
+              borderRadius: BorderRadius.circular(AppRadii.tile),
+            ),
+            child: Icon(ikon, size: 22, color: AppColors.onSurface),
           ),
           const SizedBox(width: AppSpacing.md),
           Expanded(
@@ -243,22 +594,77 @@ class _FormPemasokScreenState extends State<FormPemasokScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  _isEdit ? 'Edit Pemasok' : 'Tambah Pemasok',
-                  maxLines: 1,
+                  pemasok.namaPemasok,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTypography.headlineLg,
+                  style: AppTypography.cardTitle,
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  _isEdit
-                      ? 'Perbarui identitas, kontak, dan alamat pemasok.'
-                      : 'Tambahkan mitra pemasok barang gudang baru.',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.metaXs,
+                const SizedBox(height: AppSpacing.xs),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.call_outlined,
+                      size: 14,
+                      color: AppColors.inkSecondary,
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(
+                      child: Text(
+                        pemasok.kontakPemasok,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.metaXs.copyWith(
+                          fontFeatures: AppTypography.tabularNums,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.only(top: 1),
+                      child: Icon(
+                        Icons.location_on_outlined,
+                        size: 14,
+                        color: AppColors.inkSecondary,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(
+                      child: Text(
+                        pemasok.alamatPemasok,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.metaXs,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Column(
+            children: [
+              _IconCircleButton(
+                icon: Icons.edit_outlined,
+                tooltip: 'Edit ${pemasok.namaPemasok}',
+                backgroundColor: AppColors.surfaceInput,
+                iconColor: AppColors.onSurface,
+                onTap: onEdit,
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              _IconCircleButton(
+                icon: Icons.delete_outline,
+                tooltip: 'Hapus ${pemasok.namaPemasok}',
+                backgroundColor: AppColors.statusRejectedBg,
+                iconColor: AppColors.statusRejectedText,
+                onTap: onHapus,
+              ),
+            ],
           ),
         ],
       ),
@@ -266,21 +672,38 @@ class _FormPemasokScreenState extends State<FormPemasokScreen> {
   }
 }
 
-class _LabeledField extends StatelessWidget {
-  const _LabeledField({required this.label, required this.child});
+class _IconCircleButton extends StatelessWidget {
+  const _IconCircleButton({
+    required this.icon,
+    required this.tooltip,
+    required this.backgroundColor,
+    required this.iconColor,
+    required this.onTap,
+  });
 
-  final String label;
-  final Widget child;
+  final IconData icon;
+  final String tooltip;
+  final Color backgroundColor;
+  final Color iconColor;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: AppTypography.bodySm),
-        const SizedBox(height: AppSpacing.xs),
-        child,
-      ],
+    return Material(
+      color: backgroundColor,
+      shape: const CircleBorder(),
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const CircleBorder(),
+        child: Tooltip(
+          message: tooltip,
+          child: SizedBox(
+            width: 32,
+            height: 32,
+            child: Icon(icon, size: 16, color: iconColor),
+          ),
+        ),
+      ),
     );
   }
 }
