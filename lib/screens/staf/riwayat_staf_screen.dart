@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:stok_gudang/models/models.dart';
 import 'package:stok_gudang/screens/staf/detail_transaksi_staf_screen.dart';
+import 'package:stok_gudang/services/gudang_store.dart';
 import 'package:stok_gudang/theme/app_theme.dart';
 
-/// Filter status pada halaman riwayat permintaan staf.
 enum _FilterStatus {
   semua('Semua'),
   diajukan('Diajukan'),
@@ -26,11 +26,9 @@ enum _FilterStatus {
   }
 }
 
-/// Halaman Riwayat Permintaan untuk pengguna dengan peran Staf.
 class RiwayatStafScreen extends StatefulWidget {
   const RiwayatStafScreen({super.key, this.currentUserId = 'usr-002'});
 
-  /// ID pengguna staf yang sedang aktif (default memakai Budi Santoso).
   final String currentUserId;
 
   @override
@@ -59,11 +57,34 @@ class _RiwayatStafScreenState extends State<RiwayatStafScreen> {
   @override
   void initState() {
     super.initState();
-    _daftarTransaksi =
-        DummyData.transaksiPermintaans
-            .where((trx) => trx.idUser == widget.currentUserId)
-            .toList()
-          ..sort((a, b) => b.tanggalPengajuan.compareTo(a.tanggalPengajuan));
+    _syncFromStore();
+    GudangStore.instance.addListener(_onStoreChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant RiwayatStafScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.currentUserId != widget.currentUserId) {
+      _syncFromStore();
+    }
+  }
+
+  @override
+  void dispose() {
+    GudangStore.instance.removeListener(_onStoreChanged);
+    super.dispose();
+  }
+
+  void _syncFromStore() {
+    _daftarTransaksi = GudangStore.instance.transaksiByUser(
+      widget.currentUserId,
+    )..sort((a, b) => b.tanggalPengajuan.compareTo(a.tanggalPengajuan));
+  }
+
+  void _onStoreChanged() {
+    if (mounted) {
+      setState(_syncFromStore);
+    }
   }
 
   List<TransaksiPermintaan> get _transaksiTerfilter {
@@ -86,20 +107,16 @@ class _RiwayatStafScreenState extends State<RiwayatStafScreen> {
 
   Future<void> _bukaDetail(TransaksiPermintaan transaksi) async {
     final hasil = await Navigator.of(context).push<TransaksiPermintaan>(
-      MaterialPageRoute(
+      MaterialPageRoute<TransaksiPermintaan>(
         builder: (_) => DetailTransaksiStafScreen(transaksi: transaksi),
       ),
     );
 
     if (hasil != null && mounted) {
-      setState(() {
-        final indeks = _daftarTransaksi.indexWhere(
-          (item) => item.idTransaksi == hasil.idTransaksi,
-        );
-        if (indeks != -1) {
-          _daftarTransaksi[indeks] = hasil;
-        }
-      });
+      GudangStore.instance.updateStatusTransaksi(
+        idTransaksi: hasil.idTransaksi,
+        statusBaru: hasil.statusTransaksi,
+      );
     }
   }
 
@@ -443,8 +460,8 @@ class _TransaksiCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final barang = DummyData.findBarangById(transaksi.idBarang);
-    final satuan = DummyData.satuanBarang(transaksi.idBarang);
+    final barang = GudangStore.instance.findBarangById(transaksi.idBarang);
+    final satuan = GudangStore.instance.satuanBarang(transaksi.idBarang);
     final namaBarang = barang?.namaBarang ?? 'Barang tidak ditemukan';
     final kodeBarang = barang?.kodeBarang ?? '-';
 
