@@ -4,9 +4,14 @@ import 'package:stok_gudang/services/gudang_store.dart';
 import 'package:stok_gudang/theme/app_theme.dart';
 
 class DetailTransaksiStafScreen extends StatefulWidget {
-  const DetailTransaksiStafScreen({super.key, required this.transaksi});
+  const DetailTransaksiStafScreen({
+    super.key,
+    required this.transaksi,
+    this.alasanPenolakanAwal,
+  });
 
   final TransaksiPermintaan transaksi;
+  final String? alasanPenolakanAwal;
 
   @override
   State<DetailTransaksiStafScreen> createState() =>
@@ -225,6 +230,10 @@ class _DetailTransaksiStafScreenState extends State<DetailTransaksiStafScreen> {
         : null;
     final satuan = GudangStore.instance.satuanBarang(_transaksi.idBarang);
     final divisi = GudangStore.instance.divisiUser(_transaksi.idUser);
+    final alasanAwal = widget.alasanPenolakanAwal?.trim();
+    final alasanPenolakan = (alasanAwal != null && alasanAwal.isNotEmpty)
+        ? alasanAwal
+        : GudangStore.instance.alasanPenolakanUntuk(_transaksi.idTransaksi);
     final bisaKonfirmasi =
         _transaksi.statusTransaksi == StatusTransaksi.disetujui;
 
@@ -257,7 +266,7 @@ class _DetailTransaksiStafScreenState extends State<DetailTransaksiStafScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _buildStatusBanner(),
+                          _buildStatusBanner(alasanPenolakan: alasanPenolakan),
                           const SizedBox(height: AppSpacing.md),
                           _buildKartuBarang(
                             namaBarang:
@@ -354,7 +363,12 @@ class _DetailTransaksiStafScreenState extends State<DetailTransaksiStafScreen> {
     );
   }
 
-  Widget _buildStatusBanner() {
+  Widget _buildStatusBanner({String? alasanPenolakan}) {
+    final alasanBersih = alasanPenolakan?.trim() ?? '';
+    final adaAlasanTolak =
+        _transaksi.statusTransaksi == StatusTransaksi.ditolak &&
+        alasanBersih.isNotEmpty;
+
     final (
       bg,
       fg,
@@ -388,7 +402,9 @@ class _DetailTransaksiStafScreenState extends State<DetailTransaksiStafScreen> {
         AppColors.statusRejectedText,
         Icons.cancel_outlined,
         'Permintaan Ditolak',
-        'Permintaan tidak disetujui. Hubungi Kepala Gudang untuk detailnya.',
+        adaAlasanTolak
+            ? 'Pengajuan ini tidak disetujui oleh Kepala Gudang.'
+            : 'Permintaan tidak disetujui. Hubungi Kepala Gudang untuk detailnya.',
       ),
     };
 
@@ -398,24 +414,57 @@ class _DetailTransaksiStafScreenState extends State<DetailTransaksiStafScreen> {
         color: bg,
         borderRadius: BorderRadius.circular(AppRadii.card),
       ),
-      child: Row(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 22, color: fg),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(judul, style: AppTypography.cardTitle.copyWith(color: fg)),
-                const SizedBox(height: 2),
-                Text(
-                  deskripsi,
-                  style: AppTypography.bodySm.copyWith(color: fg),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 22, color: fg),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      judul,
+                      style: AppTypography.cardTitle.copyWith(color: fg),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      deskripsi,
+                      style: AppTypography.bodySm.copyWith(color: fg),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
+          if (adaAlasanTolak) ...[
+            const SizedBox(height: AppSpacing.md),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceCard.withValues(alpha: 0.72),
+                borderRadius: BorderRadius.circular(AppRadii.tile),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Alasan Penolakan',
+                    style: AppTypography.metaXs.copyWith(color: fg),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    alasanBersih,
+                    style: AppTypography.bodySm.copyWith(color: fg),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );

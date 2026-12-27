@@ -14,6 +14,7 @@ class RegisterScreen extends StatefulWidget {
 class _RegisterScreenState extends State<RegisterScreen> {
   final _formKey = GlobalKey<FormState>();
   final _namaController = TextEditingController();
+  final _divisiController = TextEditingController();
   final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
@@ -26,6 +27,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   @override
   void dispose() {
     _namaController.dispose();
+    _divisiController.dispose();
     _usernameController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
@@ -58,10 +60,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
 
     final nama = _namaController.text.trim();
+    final divisi = _divisiController.text.trim();
     final username = _usernameController.text.trim();
     final newUser = GudangStore.instance.registerStaf(
       nama: nama,
       username: username,
+      divisi: divisi.isEmpty ? null : divisi,
     );
     GudangStore.instance.setActiveUser(newUser.idUser);
 
@@ -180,6 +184,25 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 validator: (value) {
                   if (value == null || value.trim().isEmpty) {
                     return 'Nama lengkap wajib diisi';
+                  }
+                  return null;
+                },
+              ),
+            ),
+            const SizedBox(height: AppSpacing.screenX),
+            _LabeledField(
+              label: 'Divisi / Unit',
+              child: TextFormField(
+                controller: _divisiController,
+                textInputAction: TextInputAction.next,
+                textCapitalization: TextCapitalization.words,
+                style: AppTypography.bodySm,
+                decoration: const InputDecoration(
+                  hintText: 'Contoh: Operasional, Logistik, atau Umum',
+                ),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Divisi wajib diisi';
                   }
                   return null;
                 },

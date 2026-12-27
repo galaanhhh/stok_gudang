@@ -14,6 +14,8 @@ class GudangStore extends ChangeNotifier {
   final List<TransaksiPermintaan> _transaksiPermintaans =
       List<TransaksiPermintaan>.of(DummyData.transaksiPermintaans);
   final Map<String, String> _alasanPenolakan = {};
+  final Map<String, String> _satuanBarang = {};
+  final Map<String, String> _divisiUser = {};
   String _activeUserId = 'usr-002';
   String get activeUserId => _activeUserId;
 
@@ -60,7 +62,11 @@ class GudangStore extends ChangeNotifier {
     return _users.any((user) => user.username.trim().toLowerCase() == normalized);
   }
 
-  User registerStaf({required String nama, required String username}) {
+  User registerStaf({
+    required String nama,
+    required String username,
+    String? divisi,
+  }) {
     final userBaru = User(
       idUser: 'usr-${DateTime.now().millisecondsSinceEpoch}',
       nama: nama.trim(),
@@ -68,6 +74,10 @@ class GudangStore extends ChangeNotifier {
       role: UserRole.staf,
     );
     _users.add(userBaru);
+    final divisiBersih = divisi?.trim();
+    if (divisiBersih != null && divisiBersih.isNotEmpty) {
+      _divisiUser[userBaru.idUser] = divisiBersih;
+    }
     notifyListeners();
     return userBaru;
   }
@@ -101,9 +111,33 @@ class GudangStore extends ChangeNotifier {
     return null;
   }
 
-  String satuanBarang(String idBarang) => DummyData.satuanBarang(idBarang);
+  void setSatuanBarang(String idBarang, String satuan) {
+    final bersih = satuan.trim();
+    if (bersih.isEmpty) return;
+    _satuanBarang[idBarang] = bersih;
+    notifyListeners();
+  }
 
-  String divisiUser(String idUser) => DummyData.divisiUser(idUser);
+  void setDivisiUser(String idUser, String divisi) {
+    final bersih = divisi.trim();
+    if (bersih.isEmpty) return;
+    _divisiUser[idUser] = bersih;
+    notifyListeners();
+  }
+
+  String satuanBarang(String idBarang) {
+    final dinamis = _satuanBarang[idBarang]?.trim();
+    if (dinamis != null && dinamis.isNotEmpty) return dinamis;
+    final dariDummy = DummyData.satuanBarang(idBarang).trim();
+    return dariDummy.isNotEmpty ? dariDummy : 'Unit';
+  }
+
+  String divisiUser(String idUser) {
+    final dinamis = _divisiUser[idUser]?.trim();
+    if (dinamis != null && dinamis.isNotEmpty) return dinamis;
+    final dariDummy = DummyData.divisiUser(idUser).trim();
+    return dariDummy.isNotEmpty ? dariDummy : 'Umum';
+  }
 
   String? alasanPenolakanUntuk(String idTransaksi) =>
       _alasanPenolakan[idTransaksi];
