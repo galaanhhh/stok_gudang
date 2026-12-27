@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:stok_gudang/models/models.dart';
 import 'package:stok_gudang/screens/admin/daftar_barang_admin_screen.dart';
 import 'package:stok_gudang/screens/admin/daftar_pemasok_screen.dart';
+import 'package:stok_gudang/screens/admin/detail_permintaan_admin_screen.dart';
 import 'package:stok_gudang/screens/admin/kelola_permintaan_screen.dart';
 import 'package:stok_gudang/services/gudang_store.dart';
 import 'package:stok_gudang/theme/app_theme.dart';
@@ -93,129 +94,40 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     });
   }
 
-  void _updateTransactionStatus(
-    TransaksiPermintaan target,
-    StatusTransaksi nextStatus,
-  ) {
-    final diperbarui = GudangStore.instance.updateStatusTransaksi(
-      idTransaksi: target.idTransaksi,
-      statusBaru: nextStatus,
-    );
-    if (diperbarui == null) return;
+  Future<void> _bukaDetailPermintaan(TransaksiPermintaan transaksi) async {
+    var sudahDiperbaruiViaCallback = false;
+    var alasanTerakhir =
+        GudangStore.instance.alasanPenolakanUntuk(transaksi.idTransaksi);
 
-    final barang = GudangStore.instance.findBarangById(target.idBarang);
-    final namaBarang = barang?.namaBarang ?? 'Barang';
-    final statusLabel =
-        nextStatus == StatusTransaksi.disetujui ? 'disetujui' : 'ditolak';
-
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text('Permintaan $namaBarang telah $statusLabel.'),
-        ),
-      );
-  }
-
-  void _openReviewSheet(TransaksiPermintaan trx) {
-    final requester = GudangStore.instance.findUserById(trx.idUser);
-    final barang = GudangStore.instance.findBarangById(trx.idBarang);
-    final satuan = GudangStore.instance.satuanBarang(trx.idBarang);
-    final divisi = GudangStore.instance.divisiUser(trx.idUser);
-
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: AppColors.surfaceCard,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppRadii.confirm),
+    final hasil = await Navigator.of(context).push<TransaksiPermintaan>(
+      MaterialPageRoute<TransaksiPermintaan>(
+        builder: (_) => DetailPermintaanAdminScreen(
+          transaksi: transaksi,
+          alasanPenolakanAwal: alasanTerakhir,
+          onStatusDiperbarui: (updated, alasanPenolakan) {
+            sudahDiperbaruiViaCallback = true;
+            if (alasanPenolakan != null && alasanPenolakan.trim().isNotEmpty) {
+              alasanTerakhir = alasanPenolakan.trim();
+            } else if (updated.statusTransaksi != StatusTransaksi.ditolak) {
+              alasanTerakhir = null;
+            }
+            GudangStore.instance.updateStatusTransaksi(
+              idTransaksi: updated.idTransaksi,
+              statusBaru: updated.statusTransaksi,
+              alasanPenolakan: alasanPenolakan,
+            );
+          },
         ),
       ),
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Tinjau Permintaan Barang',
-                        style: AppTypography.headlineLg,
-                      ),
-                    ),
-                    _StatusBadge(status: trx.statusTransaksi),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Text(
-                  barang?.namaBarang ?? 'Barang Gudang',
-                  style: AppTypography.sectionTitle,
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  '${barang?.kodeBarang ?? '-'} · ${trx.jumlahPermintaan} $satuan · Pemohon: ${requester?.nama ?? 'Staf'} ($divisi)',
-                  style: AppTypography.metaXs.copyWith(
-                    fontFeatures: AppTypography.tabularNums,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Container(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceHero,
-                    borderRadius: BorderRadius.circular(AppRadii.tile),
-                  ),
-                  child: Text(
-                    trx.alasanPermintaan,
-                    style: AppTypography.bodySm.copyWith(
-                      color: AppColors.onSurfaceHero,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () {
-                          Navigator.of(sheetContext).pop();
-                          _updateTransactionStatus(trx, StatusTransaksi.ditolak);
-                        },
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size.fromHeight(44),
-                          foregroundColor: AppColors.statusRejectedText,
-                        ),
-                        child: const Text('Tolak'),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.gap),
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed: () {
-                          Navigator.of(sheetContext).pop();
-                          _updateTransactionStatus(
-                            trx,
-                            StatusTransaksi.disetujui,
-                          );
-                        },
-                        style: ElevatedButton.styleFrom(
-                          minimumSize: const Size.fromHeight(44),
-                        ),
-                        child: const Text('Setujui'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
-      },
     );
+
+    if (hasil != null && !sudahDiperbaruiViaCallback) {
+      GudangStore.instance.updateStatusTransaksi(
+        idTransaksi: hasil.idTransaksi,
+        statusBaru: hasil.statusTransaksi,
+        alasanPenolakan: alasanTerakhir,
+      );
+    }
   }
 
   @override
@@ -507,7 +419,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             if (i > 0) const SizedBox(height: AppSpacing.sm),
             _IncomingRequestCard(
               transaksi: pendingList[i],
-              onReviewPressed: () => _openReviewSheet(pendingList[i]),
+              onReviewPressed: () => _bukaDetailPermintaan(pendingList[i]),
             ),
           ],
       ],
