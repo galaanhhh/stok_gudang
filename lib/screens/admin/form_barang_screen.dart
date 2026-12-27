@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:stok_gudang/models/models.dart';
 import 'package:stok_gudang/screens/shared/barcode_scanner_screen.dart';
+import 'package:stok_gudang/services/gudang_store.dart';
 import 'package:stok_gudang/theme/app_theme.dart';
 
 class FormBarangScreen extends StatefulWidget {
@@ -27,6 +28,7 @@ class _FormBarangScreenState extends State<FormBarangScreen> {
 
   late final TextEditingController _kodeController;
   late final TextEditingController _namaController;
+  late final TextEditingController _satuanController;
   late final TextEditingController _stokController;
   late final TextEditingController _barcodeController;
 
@@ -42,13 +44,18 @@ class _FormBarangScreenState extends State<FormBarangScreen> {
   @override
   void initState() {
     super.initState();
-    _daftarKategori = widget.kategoris ?? DummyData.kategoris;
-    _daftarPemasok = widget.pemasoks ?? DummyData.pemasoks;
-    _daftarBarang = widget.existingBarangs ?? DummyData.barangs;
+    _daftarKategori = widget.kategoris ?? GudangStore.instance.kategoris;
+    _daftarPemasok = widget.pemasoks ?? GudangStore.instance.pemasoks;
+    _daftarBarang = widget.existingBarangs ?? GudangStore.instance.barangs;
 
     final awal = widget.barang;
     _kodeController = TextEditingController(text: awal?.kodeBarang ?? '');
     _namaController = TextEditingController(text: awal?.namaBarang ?? '');
+    _satuanController = TextEditingController(
+      text: awal != null
+          ? GudangStore.instance.satuanBarang(awal.idBarang)
+          : '',
+    );
     _stokController = TextEditingController(
       text: awal != null ? '${awal.stok}' : '10',
     );
@@ -73,6 +80,7 @@ class _FormBarangScreenState extends State<FormBarangScreen> {
   void dispose() {
     _kodeController.dispose();
     _namaController.dispose();
+    _satuanController.dispose();
     _stokController.dispose();
     _barcodeController.dispose();
     super.dispose();
@@ -270,16 +278,22 @@ class _FormBarangScreenState extends State<FormBarangScreen> {
   void _simpan() {
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
+    final idBarang = widget.barang?.idBarang ??
+        'brg-${DateTime.now().millisecondsSinceEpoch}';
     final kode = _isEdit
         ? widget.barang!.kodeBarang
         : _kodeController.text.trim().toUpperCase();
     final nama = _namaController.text.trim();
+    final satuan = _satuanController.text.trim();
     final stok = int.parse(_stokController.text.trim());
     final barcode = _barcodeController.text.trim();
 
+    if (satuan.isNotEmpty) {
+      GudangStore.instance.setSatuanBarang(idBarang, satuan);
+    }
+
     final hasil = Barang(
-      idBarang: widget.barang?.idBarang ??
-          'brg-${DateTime.now().millisecondsSinceEpoch}',
+      idBarang: idBarang,
       idKategori: _selectedKategoriId!,
       idPemasok: _selectedPemasokId!,
       kodeBarang: kode,
@@ -408,6 +422,26 @@ class _FormBarangScreenState extends State<FormBarangScreen> {
                                   validator: (value) {
                                     if (value == null || value.trim().isEmpty) {
                                       return 'Nama barang wajib diisi';
+                                    }
+                                    return null;
+                                  },
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.screenX),
+                              _LabeledField(
+                                label: 'Satuan',
+                                wajib: true,
+                                child: TextFormField(
+                                  controller: _satuanController,
+                                  textCapitalization: TextCapitalization.words,
+                                  textInputAction: TextInputAction.next,
+                                  style: AppTypography.bodySm,
+                                  decoration: const InputDecoration(
+                                    hintText: 'Contoh: Pcs, Rim, Box, atau Unit',
+                                  ),
+                                  validator: (value) {
+                                    if (value == null || value.trim().isEmpty) {
+                                      return 'Satuan barang wajib diisi';
                                     }
                                     return null;
                                   },
